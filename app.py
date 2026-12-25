@@ -27,6 +27,8 @@ SESSION_FILE = "/opt/digimoviez-session/sessions.json"
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
+
+
 def fetch_movie_play_sources(item, movie_id):
     if not item.get("logged_in"):
         raise PermissionError("User is not logged in")
@@ -48,25 +50,18 @@ def fetch_movie_play_sources(item, movie_id):
         item["logged_in"] = False
         raise PermissionError("Login session expired")
 
-    html = response.text
-
-    playlist_match = re.search(
-        r"\bplaylist\s*:\s*",
-        html
-    )
+    playlist_match = re.search(r"\bplaylist\s*:\s*", response.text)
 
     if not playlist_match:
         raise ValueError("JWPlayer playlist not found")
 
-    raw_playlist = html[playlist_match.end():].lstrip()
-
+    raw_playlist = response.text[playlist_match.end():].lstrip()
     playlist, _ = json.JSONDecoder().raw_decode(raw_playlist)
 
     if not isinstance(playlist, list) or not playlist:
         raise ValueError("JWPlayer playlist is empty")
 
     jw_sources = playlist[0].get("sources") or []
-
     if not jw_sources:
         raise ValueError("JWPlayer sources not found")
 
@@ -74,7 +69,6 @@ def fetch_movie_play_sources(item, movie_id):
 
     for jw_source in jw_sources:
         master_url = jw_source.get("file") or jw_source.get("src")
-
         if not master_url:
             continue
 
@@ -91,9 +85,7 @@ def fetch_movie_play_sources(item, movie_id):
 
         master_response.raise_for_status()
 
-        playlist_text = master_response.text
-        lines = playlist_text.splitlines()
-
+        lines = master_response.text.splitlines()
         variants = []
 
         for index, line in enumerate(lines):
@@ -141,7 +133,8 @@ def fetch_movie_play_sources(item, movie_id):
                 "label": label,
                 "quality": label,
                 "resolution": f"{width}x{height}",
-                "url": variant_url,
+                "hls_level": len(variants),
+                "url": master_response.url,
                 "playable": True
             })
 
@@ -151,7 +144,9 @@ def fetch_movie_play_sources(item, movie_id):
             result.append({
                 "label": jw_source.get("label") or "پخش خودکار",
                 "quality": "Auto",
-                "url": master_url,
+                "resolution": "",
+                "hls_level": -1,
+                "url": master_response.url,
                 "playable": True
             })
 
@@ -159,12 +154,15 @@ def fetch_movie_play_sources(item, movie_id):
     seen = set()
 
     for source in result:
-        source_url = source.get("url")
+        source_key = (
+            source.get("url"),
+            source.get("hls_level")
+        )
 
-        if not source_url or source_url in seen:
+        if not source.get("url") or source_key in seen:
             continue
 
-        seen.add(source_url)
+        seen.add(source_key)
         unique.append(source)
 
     return unique

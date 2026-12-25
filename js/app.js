@@ -105,6 +105,8 @@ var workerJobId = 0;
     var heroOpen = document.getElementById("hero-open");
     var backButton = document.getElementById("back-button");
     var detailScrollTimer = null;
+    var playerHlsLevel = -1;
+var playerHlsResolution = "";
     var dataByRow = {
         recent: [],
         movies: [],
@@ -1433,8 +1435,58 @@ var workerJobId = 0;
                 hlsPlayer.on(Hls.Events.MEDIA_ATTACHED, function () {
                     hlsPlayer.loadSource(url);
                 });
+                hlsPlayer.on(Hls.Events.AUDIO_TRACKS_UPDATED, function (event, data) {
+                    console.log("[HLS AUDIO UPDATED]", data.audioTracks);
+                });
 
+                hlsPlayer.on(Hls.Events.LEVEL_LOADED, function (event, data) {
+                    var level = hlsPlayer.levels[data.level];
+
+                    console.log("[HLS LEVEL]", {
+                        level: data.level,
+                        audioCodec: level ? level.audioCodec : null,
+                        videoCodec: level ? level.videoCodec : null,
+                        audioGroupId: level ? level.audioGroupId : null,
+                        audioTracks: hlsPlayer.audioTracks.length
+                    });
+                });
+
+                hlsPlayer.on(Hls.Events.FRAG_PARSING_INIT_SEGMENT, function (event, data) {
+                    console.log("[HLS INIT SEGMENT]", data.tracks);
+                });
                 hlsPlayer.on(Hls.Events.MANIFEST_PARSED, function () {
+                    var selectedLevel = playerHlsLevel;
+
+                    if (playerHlsResolution) {
+                        var dimensions = playerHlsResolution.split("x");
+                        var targetWidth = parseInt(dimensions[0], 10);
+                        var targetHeight = parseInt(dimensions[1], 10);
+
+                        for (var i = 0; i < hlsPlayer.levels.length; i++) {
+                            var level = hlsPlayer.levels[i];
+
+                            if (
+                                level.width === targetWidth &&
+                                level.height === targetHeight
+                            ) {
+                                selectedLevel = i;
+                                break;
+                            }
+                        }
+                    }
+
+                    if (
+                        selectedLevel >= 0 &&
+                        selectedLevel < hlsPlayer.levels.length
+                    ) {
+                        hlsPlayer.currentLevel = selectedLevel;
+                    } else {
+                        hlsPlayer.currentLevel = -1;
+                    }
+
+                    console.log("[Bisnor HLS] Master levels:", hlsPlayer.levels);
+                    console.log("[Bisnor HLS] Selected level:", hlsPlayer.currentLevel);
+
                     playerStatus.textContent = "استریم دریافت شد؛ شروع پخش...";
                     beginPlayback();
                 });
@@ -2997,6 +3049,8 @@ var workerJobId = 0;
         playerPaused = false;
         playerEngine = "";
         playerSourceUrl = selectedSource.url;
+        playerHlsLevel = Number(selectedSource.hls_level);
+        playerHlsResolution = selectedSource.resolution || "";
         playerPausedPosition = 0;
         playerSavedDuration = 0;
         playerControlsFocus = false;
