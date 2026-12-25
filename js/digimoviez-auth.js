@@ -2,24 +2,24 @@
 (function () {
     "use strict";
 
-    var PROXY_BASE = "http://138.124.53.174";
-    var QR_PAGE_URL = PROXY_BASE + "/digimoviez-qr-page/";
-    var QR_AJAX_URL = PROXY_BASE + "/digimoviez-qr/";
-    var STORAGE_KEY = "digimoviez_tv_qr_login_v1";
+    var SESSION_BASE = "http://138.124.53.174/digimoviez-session/";
+    var STORAGE_KEY = "digimoviez_tv_session_v2";
 
     var overlay = null;
     var qrContainer = null;
     var statusElement = null;
     var timerElement = null;
-    var activeToken = null;
-    var activeNonce = null;
+
+    var activeSessionId = null;
     var pollTimer = null;
     var expiryTimer = null;
+
     var remaining = 120;
     var busy = false;
     var completed = false;
+    var loginCallback = null;
 
-    function request(method, url, data, callback, textResponse) {
+    function request(method, url, data, callback, headers) {
         var xhr = new XMLHttpRequest();
         var finished = false;
 
@@ -31,35 +31,32 @@
 
         xhr.open(method, url, true);
         xhr.withCredentials = true;
-        xhr.timeout = 20000;
+        xhr.timeout = 25000;
 
-        if (method === "POST") {
-            xhr.setRequestHeader(
-                "Content-Type",
-                "application/x-www-form-urlencoded; charset=UTF-8"
-            );
+        if (headers) {
+            for (var key in headers) {
+                if (headers.hasOwnProperty(key)) {
+                    xhr.setRequestHeader(key, headers[key]);
+                }
+            }
         }
 
         xhr.onload = function () {
-            var result = xhr.responseText;
+            var result = null;
 
-            if (!textResponse) {
-                try {
-                    result = JSON.parse(result);
-                } catch (e) {
-                    result = null;
-                }
-            }
+            try {
+                result = JSON.parse(xhr.responseText);
+            } catch (e) {}
 
             finish(null, result, xhr.status);
         };
 
         xhr.onerror = function () {
-            finish(new Error("ارتباط با سرور برقرار نشد."), null, xhr.status);
+            finish(new Error("ارتباط با سرویس ورود برقرار نشد."), null, xhr.status);
         };
 
         xhr.ontimeout = function () {
-            finish(new Error("مهلت اتصال به سرور تمام شد."), null, xhr.status);
+            finish(new Error("مهلت اتصال به سرویس تمام شد."), null, xhr.status);
         };
 
         try {
@@ -67,21 +64,6 @@
         } catch (e) {
             finish(e, null, xhr.status);
         }
-    }
-
-    function encodeForm(data) {
-        var parts = [];
-
-        for (var key in data) {
-            if (data.hasOwnProperty(key)) {
-                parts.push(
-                    encodeURIComponent(key) + "=" +
-                    encodeURIComponent(data[key])
-                );
-            }
-        }
-
-        return parts.join("&");
     }
 
     function setStatus(message) {
@@ -107,7 +89,7 @@
         overlay.id = "digimoviez-login-screen";
 
         overlay.style.cssText =
-            "position:fixed;inset:0;z-index:9999;" +
+            "position:fixed;inset:0;z-index:99999;" +
             "display:flex;align-items:center;justify-content:center;" +
             "background:radial-gradient(circle at center,#25243b,#080910 75%);" +
             "direction:rtl;color:#fff;font-family:Vazirmatn,Arial,sans-serif;";
@@ -115,7 +97,7 @@
         var panel = document.createElement("div");
 
         panel.style.cssText =
-            "width:480px;padding:35px;text-align:center;" +
+            "width:480px;max-width:85vw;padding:35px;text-align:center;" +
             "border:1px solid rgba(255,255,255,.12);" +
             "border-radius:22px;background:rgba(20,21,36,.94);" +
             "box-shadow:0 20px 70px rgba(0,0,0,.45);";
@@ -125,8 +107,7 @@
         title.style.cssText = "font-size:30px;margin:0 0 12px;";
 
         var description = document.createElement("p");
-        description.textContent =
-            "برای ورود، QR Code را با گوشی اسکن کنید.";
+        description.textContent = "برای ورود، QR Code را با گوشی اسکن کنید.";
         description.style.cssText =
             "font-size:17px;color:#c5c4d2;margin-bottom:25px;";
 
@@ -151,9 +132,7 @@
             "border-radius:30px;background:#7054eb;color:#fff;" +
             "font-size:16px;font-family:inherit;";
 
-        refresh.onclick = function () {
-            createQr();
-        };
+        refresh.onclick = createQr;
 
         panel.appendChild(title);
         panel.appendChild(description);
@@ -164,46 +143,6 @@
 
         overlay.appendChild(panel);
         document.body.appendChild(overlay);
-    }
-
-    function extractNonce(html) {
-        var patterns = [
-            /var\s+nonce\s*=\s*['"]([^'"]+)['"]/i,
-            /security\s*:\s*['"]([^'"]+)['"]/i
-        ];
-
-        for (var i = 0; i < patterns.length; i++) {
-            var match = html.match(patterns[i]);
-
-            if (match && match[1]) {
-                return match[1];
-            }
-        }
-
-        return null;
-    }
-
-    function loadNonce(callback) {
-        request("GET", QR_PAGE_URL, null, function (error, html, status) {
-            if (error) {
-                callback(error);
-                return;
-            }
-
-            if (status < 200 || status >= 300 || typeof html !== "string") {
-                callback(new Error("صفحه ورود دریافت نشد."));
-                return;
-            }
-
-            var nonce = extractNonce(html);
-
-            if (!nonce) {
-                callback(new Error("Nonce صفحه ورود پیدا نشد."));
-                return;
-            }
-
-            callback(null, nonce);
-        }, true);
     }
 
     function renderQr(url) {
@@ -252,8 +191,9 @@
 
             if (remaining <= 0) {
                 clearTimers();
-                activeToken = null;
-                setStatus("QR منقضی شد؛ در حال ساخت QR جدید...");
+                activeSessionId = null;
+                setStatus("QR منقضی شد؛ در حال دریافت QR جدید...");
+
                 setTimeout(createQr, 1000);
             }
         }, 1000);
@@ -264,122 +204,109 @@
 
         busy = true;
         clearTimers();
-        activeToken = null;
-        activeNonce = null;
+        activeSessionId = null;
 
         while (qrContainer.firstChild) {
             qrContainer.removeChild(qrContainer.firstChild);
         }
 
         timerElement.textContent = "";
-        setStatus("در حال دریافت اطلاعات ورود...");
+        setStatus("در حال دریافت QR از سرور...");
 
-        loadNonce(function (error, nonce) {
-            if (error) {
+        request(
+            "POST",
+            SESSION_BASE + "create",
+            null,
+            function (error, response, status) {
                 busy = false;
-                setStatus(error.message);
-                return;
-            }
 
-            activeNonce = nonce;
-            setStatus("در حال ساخت QR Code...");
-
-            request(
-                "POST",
-                QR_AJAX_URL,
-                encodeForm({
-                    action: "digi_qr_login_create",
-                    security: activeNonce
-                }),
-                function (requestError, response, status) {
-                    busy = false;
-
-                    if (requestError || status < 200 || status >= 300) {
-                        setStatus(
-                            requestError ? requestError.message :
-                            "ساخت QR ناموفق بود. HTTP " + status
-                        );
-                        return;
-                    }
-
-                    if (!response || !response.success ||
-                        !response.data || !response.data.token ||
-                        !response.data.url) {
-                        setStatus("سرور نتوانست QR ایجاد کند.");
-                        return;
-                    }
-
-                    activeToken = response.data.token;
-
-                    if (!renderQr(response.data.url)) {
-                        activeToken = null;
-                        return;
-                    }
-
-                    setStatus("QR را با گوشی اسکن کنید و وارد حساب شوید.");
-
-                    startCountdown(
-                        Number(response.data.expires_in) || 120
-                    );
-
-                    startPoll();
+                if (error || status < 200 || status >= 300) {
+                    setStatus(error ? error.message : "ساخت QR ناموفق بود. HTTP " + status);
+                    return;
                 }
-            );
-        });
+
+                if (!response || !response.success ||
+                    !response.session_id || !response.qr_url) {
+                    setStatus(
+                        response && response.error
+                            ? response.error
+                            : "پاسخ سرور معتبر نیست."
+                    );
+                    return;
+                }
+
+                activeSessionId = response.session_id;
+
+                if (!renderQr(response.qr_url)) {
+                    activeSessionId = null;
+                    return;
+                }
+
+                setStatus("QR را با گوشی اسکن کنید و ورود را تأیید کنید.");
+
+                startCountdown(Number(response.expires_in) || 120);
+                startPoll();
+            }
+        );
     }
 
     function startPoll() {
-        if (!activeToken || !activeNonce) return;
+        if (!activeSessionId || completed) return;
 
         pollTimer = setInterval(function () {
-            if (!activeToken || completed) return;
+            if (!activeSessionId || completed) return;
 
             request(
                 "POST",
-                QR_AJAX_URL,
-                encodeForm({
-                    action: "digi_qr_login_poll",
-                    security: activeNonce,
-                    token: activeToken
+                SESSION_BASE + "poll",
+                JSON.stringify({
+                    session_id: activeSessionId
                 }),
                 function (error, response, status) {
-                    if (error) return;
+                    if (error) {
+                        console.log("[DigiMoviez Auth] Poll:", error.message);
+                        return;
+                    }
 
                     if (status === 404) {
                         clearTimers();
-                        activeToken = null;
-                        setStatus("QR منقضی شد.");
+                        activeSessionId = null;
+                        setStatus("نشست QR منقضی شد؛ در حال دریافت QR جدید...");
                         setTimeout(createQr, 1000);
                         return;
                     }
 
-                    if (!response || !response.success ||
-                        !response.data) return;
+                    if (!response || !response.success) {
+                        return;
+                    }
 
-                    if (response.data.status === "logged_in") {
+                    if (response.status === "logged_in") {
                         onLoginSuccess();
                     }
+                },
+                {
+                    "Content-Type": "application/json"
                 }
             );
         }, 2000);
     }
 
     function onLoginSuccess() {
-        if (completed) return;
+        if (completed || !activeSessionId) return;
 
         completed = true;
         clearTimers();
-        activeToken = null;
-        activeNonce = null;
+
+        var sessionId = activeSessionId;
 
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                logged_in: true,
+                session_id: sessionId,
                 logged_at: new Date().getTime()
             }));
         } catch (e) {}
 
-        setStatus("ورود موفق بود؛ در حال دریافت فیلم‌ها...");
+        setStatus("ورود موفق بود؛ در حال دریافت اطلاعات...");
 
         setTimeout(function () {
             if (overlay && overlay.parentNode) {
@@ -391,42 +318,88 @@
             var app = document.getElementById("app");
             if (app) app.style.display = "";
 
-            if (typeof window.digimoviezLoginComplete === "function") {
-                window.digimoviezLoginComplete();
+            if (typeof loginCallback === "function") {
+                loginCallback(sessionId);
             }
         }, 700);
     }
 
+    function validateSession(sessionId, callback) {
+        request(
+            "GET",
+            SESSION_BASE + "subscription",
+            null,
+            function (error, response, status) {
+                callback(
+                    !error &&
+                    status >= 200 &&
+                    status < 300 &&
+                    response &&
+                    response.success === true
+                );
+            },
+            {
+                "X-Session-ID": sessionId
+            }
+        );
+    }
+
     function requireLogin(callback) {
+        loginCallback = callback;
+        completed = false;
+
         var saved = null;
 
         try {
             saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
         } catch (e) {}
 
-        if (saved && saved.logged_in) {
-            callback();
+        if (saved && saved.session_id) {
+            var app = document.getElementById("app");
+            if (app) app.style.display = "none";
+
+            validateSession(saved.session_id, function (valid) {
+                if (valid) {
+                    if (app) app.style.display = "";
+                    callback(saved.session_id);
+                    return;
+                }
+
+                try {
+                    localStorage.removeItem(STORAGE_KEY);
+                } catch (e) {}
+
+                showLogin();
+            });
+
             return;
         }
 
+        showLogin();
+    }
+
+    function showLogin() {
         var app = document.getElementById("app");
         if (app) app.style.display = "none";
 
         createScreen();
         createQr();
 
-        window.digimoviezLoginComplete = callback;
+        document.addEventListener("keydown", handleLoginKey, true);
+    }
 
-        document.addEventListener("keydown", function (event) {
-            if (!overlay) return;
+    function handleLoginKey(event) {
+        if (!overlay) {
+            document.removeEventListener("keydown", handleLoginKey, true);
+            return;
+        }
 
-            var key = event.keyCode || event.which;
+        var key = event.keyCode || event.which;
 
-            if (key === 13) {
-                event.preventDefault();
-                createQr();
-            }
-        }, true);
+        if (key === 13) {
+            event.preventDefault();
+            createQr();
+        }
     }
 
     window.DigiMoviezAuth = {

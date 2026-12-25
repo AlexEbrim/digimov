@@ -3,6 +3,7 @@
     "use strict";
 
     var API_BASE = "http://138.124.53.174/digimoviez-api/";
+    var SESSION_BASE = "http://138.124.53.174/digimoviez-session/";
 
     function request(body, callback) {
         var xhr = new XMLHttpRequest();
@@ -74,6 +75,49 @@
         }
 
         xhr.send(JSON.stringify(bodyData));
+    }
+
+    function getSubscriptionStatus(sessionId, callback) {
+        var xhr = new XMLHttpRequest();
+
+        xhr.open("GET", SESSION_BASE + "subscription", true);
+        xhr.withCredentials = true;
+        xhr.timeout = 25000;
+        xhr.setRequestHeader("X-Session-ID", sessionId);
+
+        xhr.onload = function () {
+            var response = null;
+
+            try {
+                response = JSON.parse(xhr.responseText);
+            } catch (e) {}
+
+            if (xhr.status < 200 || xhr.status >= 300) {
+                callback(new Error(
+                    response && response.error
+                        ? response.error
+                        : "HTTP " + xhr.status
+                ));
+                return;
+            }
+
+            if (!response || response.success !== true) {
+                callback(new Error("پاسخ وضعیت اشتراک معتبر نیست."));
+                return;
+            }
+
+            callback(null, response);
+        };
+
+        xhr.onerror = function () {
+            callback(new Error("ارتباط با سرویس اشتراک برقرار نشد."));
+        };
+
+        xhr.ontimeout = function () {
+            callback(new Error("مهلت بررسی اشتراک تمام شد."));
+        };
+
+        xhr.send();
     }
 
     function getType(item) {
@@ -170,6 +214,7 @@
 
     window.DigiMoviezAPI = {
         getHome: getHome,
-        search: search
+        search: search,
+        getSubscriptionStatus: getSubscriptionStatus
     };
 }());

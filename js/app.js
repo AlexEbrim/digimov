@@ -3168,14 +3168,61 @@ function continueWatching() {
     document.body.focus();
 
     var app = document.getElementById("app");
-    app.style.display = "none";
+app.style.display = "none";
 
-    DigiMoviezAuth.requireLogin(function () {
-        app.style.display = "";
-        loadDigiMoviezHome();
+DigiMoviezAuth.requireLogin(function (sessionId) {
+    app.style.display = "";
+
+    var subscriptionPanel = document.getElementById("subscription-status-panel");
+
+    if (!subscriptionPanel) {
+        subscriptionPanel = document.createElement("div");
+        subscriptionPanel.id = "subscription-status-panel";
+
+        subscriptionPanel.style.cssText =
+            "position:fixed;top:22px;left:25px;z-index:9000;" +
+            "padding:14px 22px;border-radius:12px;" +
+            "background:rgba(15,18,30,.94);color:#fff;" +
+            "border:1px solid rgba(255,255,255,.15);" +
+            "font-family:Vazirmatn,Arial,sans-serif;" +
+            "font-size:15px;direction:rtl;";
+
+        document.body.appendChild(subscriptionPanel);
+    }
+
+    subscriptionPanel.textContent = "در حال بررسی وضعیت اشتراک...";
+
+    DigiMoviezAPI.getSubscriptionStatus(sessionId, function (error, result) {
+        if (error) {
+            subscriptionPanel.textContent = "خطا در بررسی وضعیت اشتراک";
+            console.log("[DigiMoviez Subscription]", error.message);
+            return;
+        }
+
+        if (result.status === "active") {
+            var expiry = result.subscription && result.subscription.expiry
+                ? result.subscription.expiry
+                : "";
+
+            subscriptionPanel.textContent =
+                "اشتراک فعال است" + (expiry ? " | " + expiry : "");
+        } else if (result.status === "inactive") {
+            subscriptionPanel.textContent = "اشتراک فعالی ندارید";
+        } else if (result.status === "not_logged_in") {
+            subscriptionPanel.textContent = "نشست ورود معتبر نیست";
+        } else {
+            subscriptionPanel.textContent = "وضعیت اشتراک قابل تشخیص نیست";
+        }
+
+        setTimeout(function () {
+            if (subscriptionPanel && subscriptionPanel.parentNode) {
+                subscriptionPanel.parentNode.removeChild(subscriptionPanel);
+            }
+        }, 12000);
     });
 
-    updateSelection();
+    loadDigiMoviezHome();
+});
 
     updateSelection();
 })();
