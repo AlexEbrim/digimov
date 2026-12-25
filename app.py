@@ -35,8 +35,8 @@ SESSION_FILE = "/opt/digimoviez-session/sessions.json"
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
 
-
 def fetch_movie_play_sources(item, movie_id):
+   
     if not item.get("logged_in"):
         raise PermissionError("User is not logged in")
 
@@ -69,17 +69,48 @@ def fetch_movie_play_sources(item, movie_id):
         raise ValueError("JWPlayer playlist is empty")
 
     jw_sources = playlist[0].get("sources") or []
+
     if not jw_sources:
         raise ValueError("JWPlayer sources not found")
 
     result = []
 
-    for jw_source in jw_sources:
-        master_url = jw_source.get("file") or jw_source.get("src")
-        if not master_url:
+    for source_index, jw_source in enumerate(jw_sources):
+        source_url = jw_source.get("file") or jw_source.get("src")
+
+        if not source_url:
             continue
 
-        master_url = urljoin(response.url, master_url)
+        source_url = urljoin(response.url, source_url)
+        source_path = urlparse(source_url).path.lower()
+
+        if source_path.endswith((".mp4", ".mkv", ".webm", ".avi", ".mov")):
+            filename_quality = re.search(
+                r"(2160|1440|1080|720|576|540|480|360)p",
+                source_url,
+                re.IGNORECASE
+            )
+
+            label = (
+                jw_source.get("label") or
+                (
+                    filename_quality.group(0)
+                    if filename_quality else "پخش مستقیم"
+                )
+            )
+
+            result.append({
+                "label": label,
+                "quality": label,
+                "resolution": "",
+                "hls_level": -1,
+                "url": source_url,
+                "playable": True
+            })
+
+            continue
+
+        master_url = source_url
 
         master_response = item["http"].get(
             master_url,
@@ -171,7 +202,6 @@ def fetch_movie_play_sources(item, movie_id):
 
         seen.add(source_key)
         unique.append(source)
-
     return unique
 
 def save_sessions():
@@ -1222,7 +1252,107 @@ class Handler(BaseHTTPRequestHandler):
             if upstream is not None:
                 upstream.close()
 
+    
     def movie_detail(self, query):
+        started_at = time.monotonic()
+        current_stage = "session"
+
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        if not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Not logged in"
+            })
+            return
+
+        try:
+            movie_id = int(query.get("post_id", ["0"])[0])
+
+            if movie_id <= 0:
+                raise ValueError("Invalid movie_id")
+
+            current_stage = "detail_api"
+            detail_started_at = time.monotonic()
+
+            url = BASE_URL + "/api/app/v1/get_movie_detail"
+
+            response = item["http"].get(
+                url,
+                params={"movie_id": movie_id},
+                headers={
+                    "Referer": BASE_URL + "/",
+                    "Origin": BASE_URL,
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                },
+                timeout=35
+            )
+
+            response.raise_for_status()
+
+            final_url = response.url.lower()
+
+            if "account/login" in final_url or "wp-login.php" in final_url:
+                item["logged_in"] = False
+
+                json_response(self, 401, {
+                    "success": False,
+                    "error": "Login session expired"
+                })
+                return
+
+            data = response.json()
+
+            if not isinstance(data, dict) or data.get("status") is not True:
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "Invalid movie detail response",
+                    "details": data
+                })
+                return
+
+            current_stage = "play_sources"
+            quality_started_at = time.monotonic()
+
+            try:
+                qualities = fetch_movie_play_sources(item, movie_id)
+
+            except PermissionError:
+                raise
+
+            except Exception as quality_error:
+
+                qualities = []
+
+            json_response(self, 200, {
+                "success": True,
+                "detail": data,
+                "qualities": qualities
+            })
+
+        except PermissionError as exc:
+
+            json_response(self, 401, {
+                "success": False,
+                "error": str(exc)
+            })
+
+        except Exception as exc:
+        
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not load movie detail"
+            })
+
         session_id = self.headers.get("X-Session-ID", "")
         item = get_session(session_id)
 
@@ -1288,25 +1418,8 @@ class Handler(BaseHTTPRequestHandler):
             except PermissionError:
                 raise
             except Exception as quality_error:
-                print(
-                    "[MOVIE QUALITY ERROR]",
-                    movie_id,
-                    repr(quality_error)
-                )
+               
                 qualities = []
-
-            print(
-                "[MOVIE] Loaded:",
-                movie_id,
-                "need_subscription:",
-                data.get("need_subscription"),
-                "online:",
-                bool(data.get("movie_online_urls")),
-                "hls:",
-                bool(data.get("hls_online_urls")),
-                "page_qualities:",
-                len(qualities)
-            )
 
             json_response(self, 200, {
                 "success": True,
@@ -1321,8 +1434,7 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         except Exception as exc:
-            print("[MOVIE DETAIL ERROR]", repr(exc))
-
+           
             json_response(self, 502, {
                 "success": False,
                 "error": "Could not load movie detail"
@@ -1390,17 +1502,6 @@ class Handler(BaseHTTPRequestHandler):
                 })
                 return
 
-            print(
-                "[MOVIE] Loaded:",
-                movie_id,
-                "need_subscription:",
-                data.get("need_subscription"),
-                "online:",
-                bool(data.get("movie_online_urls")),
-                "hls:",
-                bool(data.get("hls_online_urls"))
-            )
-
             json_response(self, 200, {
                 "success": True,
                 "detail": data
@@ -1413,8 +1514,7 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         except Exception as exc:
-            print("[MOVIE DETAIL ERROR]", repr(exc))
-
+         
             json_response(self, 502, {
                 "success": False,
                 "error": "Could not load movie detail"
@@ -1513,8 +1613,7 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         except Exception as exc:
-            print("[SUBSCRIPTION ERROR]", repr(exc))
-
+         
             json_response(self, 502, {
                 "success": False,
                 "status": "error"
