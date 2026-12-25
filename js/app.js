@@ -1312,67 +1312,74 @@ function loadRecentMedia() {
 
     moreScreen.addEventListener("scroll", handleMoreScroll);
 
-    function loadDigiMoviezHome() {
-        dataByRow.recent = loadRecentMedia();
+    
+function loadDigiMoviezHome() {
+    dataByRow.recent = loadRecentMedia();
 
-        status.textContent = "در حال دریافت فیلم‌ها و سریال‌ها...";
+    status.textContent = "در حال دریافت فیلم‌ها و سریال‌ها...";
 
-        DigiMoviezAPI.getHome(function (error, lists, itemCount) {
-            if (error) {
-                status.textContent = "دریافت اطلاعات از DigiMoviez ناموفق بود.";
-                console.log("[DigiMoviez] " + error.message);
-                updateStatus();
-                return;
-            }
-            homePageItemCount = itemCount || 0;
-            var pending = 4;
+    DigiMoviezAPI.getHome(function (error, lists, itemCount) {
+        if (error) {
+            status.textContent = "دریافت اطلاعات از DigiMoviez ناموفق بود.";
+            console.log("[DigiMoviez] " + error.message);
+            updateStatus();
+            return;
+        }
 
-            function finishRow(key, raw, type) {
-                normalizeListAsync(raw, type, function (list) {
-                    dataByRow[key] = list;
+        homePageItemCount = itemCount || 0;
 
-                    pending--;
+        var pending = 4;
+        var heroShown = false;
 
-                    if (pending !== 0) return;
+        function finishRow(key, raw, type) {
+            normalizeListAsync(raw, type, function (list) {
+                dataByRow[key] = list;
 
-                    var rowIndex = 0;
+                if (key === "movies" && !heroShown && list.length) {
+                    heroShown = true;
 
-                    function renderNext() {
-                        if (rowIndex >= ROWS.length) {
-                            selectedRow = dataByRow.recent.length ? 0 : 1;
-                            selected = 0;
-                            heroSelected = true;
+                    var randomIndex = Math.floor(
+                        Math.random() * list.length
+                    );
 
-                            var movies = dataByRow.movies;
+                    showBanner(list[randomIndex], false);
+                }
 
-                            if (movies.length) {
-                                var randomIndex = Math.floor(
-                                    Math.random() * movies.length
-                                );
+                pending--;
 
-                                showBanner(movies[randomIndex], false);
-                            }
+                if (pending !== 0) return;
 
-                            updateSelection();
-                            updateStatus();
-                            return;
-                        }
+                var rowIndex = 0;
 
-                        var currentIndex = rowIndex++;
+                function renderNext() {
+                    if (rowIndex >= ROWS.length) {
+                        selectedRow = dataByRow.recent.length ? 0 : 1;
+                        selected = 0;
+                        heroSelected = true;
 
-                        renderRow(currentIndex, renderNext);
+                        updateSelection();
+                        updateStatus();
+                        return;
                     }
 
-                    renderNext();
-                });
-            }
+                    var currentIndex = rowIndex++;
 
-            finishRow("movies", lists.movies, "movie");
-            finishRow("series", lists.series, "serie");
-            finishRow("top", lists.top, "movie");
-            finishRow("anime", lists.anime, "movie");
-        });
-    }
+                    renderRow(currentIndex, renderNext);
+                }
+
+                if (pending === 0 && rowIndex === 0) {
+                    renderNext();
+                }
+            });
+        }
+
+        finishRow("movies", lists.movies, "movie");
+        finishRow("series", lists.series, "serie");
+        finishRow("top", lists.top, "movie");
+        finishRow("anime", lists.anime, "movie");
+    });
+}
+
 
     function openSearch() {
         searchOpen = true;
