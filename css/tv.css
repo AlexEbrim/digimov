@@ -1766,7 +1766,7 @@ button {
 }
 
 /* =========================================================
-   PLAYER SUBTITLES
+   PLAYER SUBTITLE MENU AND OVERLAY
    ========================================================= */
 
 #player-subtitle-button {
@@ -1809,14 +1809,6 @@ button {
     display: none;
 }
 
-#player-screen #html-player::cue {
-    color: #d8bd62;
-    font-family: Vazirmatn, Arial, sans-serif;
-    font-size: 3.2vh;
-    font-weight: 700;
-    background: rgba(0,0,0,.65);
-}
-
 #player-subtitle-menu {
     position: absolute;
     top: 100px;
@@ -1824,6 +1816,7 @@ button {
     z-index: 7;
     display: none;
     min-width: 260px;
+    max-width: 70%;
     padding: 20px;
     border: 1px solid rgba(255,255,255,.2);
     border-radius: 12px;
@@ -1843,6 +1836,7 @@ button {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    gap: 10px;
 }
 
 .subtitle-option {
@@ -1851,7 +1845,6 @@ button {
     border-radius: 7px;
     color: #fff;
     font-size: 17px;
-    margin-left: 10px;
 }
 
 .subtitle-option.active {
@@ -1864,9 +1857,4 @@ button {
     margin-top: 15px;
     color: #aaa;
     font-size: 13px;
-}
-
-#player-screen #html-player::cue {
-    color: transparent;
-    background: transparent;
 }
