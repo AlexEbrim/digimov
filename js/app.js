@@ -2394,8 +2394,10 @@ var playerHlsResolution = "";
         movieQualitySelector.style.display = "block";
         movieQualityList.textContent = "در حال دریافت کیفیت‌های فیلم...";
 
-        continueButton.disabled = true;
-        continueButton.style.opacity = "0.5";
+        if (media.loadTrailerOnDetails !== false) {
+            continueButton.disabled = true;
+            continueButton.style.opacity = "0.5";
+        }
 
         if (!digiMoviezSessionId) {
             movieQualityList.textContent = "نشست ورود معتبر نیست.";
@@ -2416,7 +2418,9 @@ var playerHlsResolution = "";
                     return;
                 }
 
-                setDetailTrailer(media);
+                if (media.loadTrailerOnDetails !== false) {
+                    setDetailTrailer(media);
+                }
 
                 media.sources = extractMovieSources(detail);
 
@@ -2579,20 +2583,22 @@ var playerHlsResolution = "";
         updateDetailsSelection();
     }
 
-    function openDetails(media) {
+    function openDetails(media, loadTrailer) {
         media = media || currentMedia();
 
         if (!media) return;
 
         activeMedia = media;
         detailOpen = true;
+        
+        media.loadTrailerOnDetails = loadTrailer !== false;
         var hasSavedProgress = Number(media.position) > 0;
+        continueButton.textContent = "ادامه تماشا";
+            continueButton.style.display =
+                hasSavedProgress ? "inline-flex" : "none";
 
-        continueButton.style.display =
-            hasSavedProgress ? "inline-flex" : "none";
-
-        continueButton.disabled = hasSavedProgress;
-        continueButton.style.opacity = hasSavedProgress ? "0.5" : "1";
+            continueButton.disabled = false;
+            continueButton.style.opacity = "1";
 
         detailButtonSelected = 0;
         detailFocusArea = "buttons";
@@ -2628,12 +2634,16 @@ var playerHlsResolution = "";
             movieQualitySelector.style.display = "none";
             movieSources = [];
             seriesSelector.style.display = "block";
-            loadSeriesTrailer(media);    
+
+            if (media.loadTrailerOnDetails) {
+                loadSeriesTrailer(media);
+            }
+
             loadSeriesSeasons(media);
         } else {
             seriesSelector.style.display = "none";
             seriesSeasons = [];
-                
+
             loadMovieDetails(media);
         }
 
@@ -3805,7 +3815,10 @@ var playerHlsResolution = "";
                     openSearch();
                 }
             } else {
-                openDetails(currentMedia());
+                openDetails(
+                    currentMedia(),
+                    ROWS[selectedRow].key !== "recent"
+                );
             }
 
             return;
