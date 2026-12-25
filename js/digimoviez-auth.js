@@ -90,18 +90,18 @@ function createScreen() {
     overlay.id = "digimoviez-login-screen";
 
     overlay.style.cssText =
-    "position:fixed;inset:0;z-index:99999;" +
-    "display:flex;align-items:center;justify-content:center;" +
-    "box-sizing:border-box;padding:20px;" +
+    "position:fixed;top:0;right:0;bottom:0;left:0;z-index:99999;" +
+    "width:100%;height:100%;overflow:hidden;" +
     "background:radial-gradient(circle at center,#25243b,#080910 75%);" +
     "direction:rtl;color:#fff;font-family:Vazirmatn,Arial,sans-serif;";
 
     var panel = document.createElement("div");
 
    panel.style.cssText =
+    "position:absolute;top:50%;left:50%;" +
+    "transform:translate(-50%,-50%);" +
     "width:480px;max-width:85vw;max-height:90vh;" +
     "padding:25px;box-sizing:border-box;" +
-    "display:flex;flex-direction:column;align-items:center;justify-content:center;" +
     "overflow-y:auto;text-align:center;" +
     "border:1px solid rgba(255,255,255,.12);" +
     "border-radius:22px;background:rgba(20,21,36,.94);" +
