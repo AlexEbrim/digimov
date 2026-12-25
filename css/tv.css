@@ -1490,33 +1490,21 @@ button {
     color: var(--gold-light);
 }
 
-/* TIZEN 5 - Rounded focus ring fix */
+/* TIZEN 5 - Rounded button focus border */
 
-#search-form button:focus,
+#hero .primary-btn.active,
+#hero #hero-open.active,
+#details button.active,
 #search-form button.active {
     outline: none !important;
-    border-radius: 12px !important;
-    box-shadow:
-        0 0 0 3px #fff,
-        0 0 22px rgba(245,197,24,.55) !important;
+    border: 3px solid #fff !important;
+    box-sizing: border-box !important;
 }
 
-#details button:focus,
-#details button.active {
-    outline: none !important;
-    border-radius: 14px !important;
-    box-shadow:
-        0 0 0 3px #fff,
-        0 0 22px rgba(245,197,24,.55) !important;
-}
-
-#details #back-button:focus,
 #details #back-button.active,
-#details #continue-button:focus,
 #details #continue-button.active {
+    border: 3px solid #fff !important;
     outline: none !important;
     border-radius: 200px !important;
-    box-shadow:
-        0 0 0 3px #fff,
-        0 0 22px rgba(245,197,24,.55) !important;
+    box-sizing: border-box !important;
 }
