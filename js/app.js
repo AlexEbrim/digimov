@@ -1032,7 +1032,7 @@ function loadMorePage() {
         }
 
         morePage = requestedPage;
-        moreHasMore = itemCount >= 50;
+        moreHasMore = itemCount >= 20;
 
         var rawItems = lists[config.key] || [];
 
@@ -1092,7 +1092,7 @@ function openMoreRow(rowIndex) {
     moreItems = rowItems.slice(0);
     moreRendered = 0;
     morePage = 1;
-    moreHasMore = homePageItemCount >= 50;
+    moreHasMore = homePageItemCount >= 20;
     moreLoading = false;
     selectedMoreIndex = 0;
 
