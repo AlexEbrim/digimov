@@ -321,6 +321,7 @@ var workerJobId = 0;
         return String(value);
     }
 
+
     function getImage(value) {
         var result = valueText(value);
 
@@ -620,7 +621,7 @@ var workerJobId = 0;
                         ? "سریال"
                         : "فیلم");
 
-            var image = media.backdrop || media.cover || media.image;
+            var image = getImage(media.backdrop || media.cover || media.image);
 
             var heroBackground = image
                 ? "url('" + image.replace(/'/g, "%27") + "')"
@@ -643,21 +644,54 @@ var workerJobId = 0;
         }
     }
 
-    function loadRecentMedia() {
-        try {
-            var raw = localStorage.getItem(recentStorageKey);
-            var items = raw ? JSON.parse(raw) : [];
 
-            if (Object.prototype.toString.call(items) !== "[object Array]") {
-                return [];
-            }
+function loadRecentMedia() {
+    try {
+        var raw = localStorage.getItem(recentStorageKey);
+        var items = raw ? JSON.parse(raw) : [];
 
-            return items.slice(0, 10);
-        } catch (e) {
-            console.log("[Bisnor TV] Recent history error: " + e.message);
+        if (Object.prototype.toString.call(items) !== "[object Array]") {
             return [];
         }
+
+        var changed = false;
+
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
+
+            if (!item || typeof item !== "object") continue;
+
+            var image = getImage(item.image);
+            var cover = getImage(item.cover);
+            var backdrop = getImage(item.backdrop);
+
+            if (item.image !== image) {
+                item.image = image;
+                changed = true;
+            }
+
+            if (item.cover !== cover) {
+                item.cover = cover;
+                changed = true;
+            }
+
+            if (item.backdrop !== backdrop) {
+                item.backdrop = backdrop;
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            saveRecentMedia(items);
+        }
+
+        return items.slice(0, 10);
+    } catch (e) {
+        console.log("[Bisnor TV] Recent history error: " + e.message);
+        return [];
     }
+}
+
 
     function saveRecentMedia(items) {
         try {
@@ -741,9 +775,9 @@ var workerJobId = 0;
             year: media.year || (previous && previous.year) || "",
             genre: media.genre || (previous && previous.genre) || "",
             imdb: media.imdb || (previous && previous.imdb) || 0,
-            image: media.image || (previous && previous.image) || "",
-            cover: media.cover || (previous && previous.cover) || "",
-            backdrop: media.backdrop || (previous && previous.backdrop) || "",
+            image: getImage(media.image || (previous && previous.image) || ""),
+            cover: getImage(media.cover || (previous && previous.cover) || ""),
+            backdrop: getImage(media.backdrop || (previous && previous.backdrop) || ""),
             sources: type === "movie"
                 ? (media.sources && media.sources.length
                     ? media.sources
@@ -841,7 +875,7 @@ var workerJobId = 0;
         card.setAttribute("data-index", index);
         card.textContent = media.title;
 
-        var poster = media.image || media.cover || media.backdrop;
+        var poster = getImage(media.image || media.cover || media.backdrop);
 
         if (poster) {
             card.style.backgroundImage =
@@ -923,7 +957,7 @@ var workerJobId = 0;
                     card.appendChild(deleteButton);
                 }
 
-                var poster = media.image || media.cover || media.backdrop;
+                var poster = getImage(media.image || media.cover || media.backdrop);
 
                 if (poster) {
                     card.style.backgroundImage =
@@ -1428,7 +1462,7 @@ var workerJobId = 0;
                 card.setAttribute("data-index", index);
                 card.textContent = media.title;
 
-                var poster = media.image || media.cover || media.backdrop;
+                var poster = getImage(media.image || media.cover || media.backdrop);
 
                 if (poster) {
                     card.style.backgroundImage =
@@ -3024,8 +3058,8 @@ var workerJobId = 0;
 
         details.style.display = "block";
 
-        var poster = media.image || media.cover || media.backdrop;
-        var backdrop = media.backdrop || media.cover || media.image;
+        var poster = getImage(media.image || media.cover || media.backdrop);
+        var backdrop = getImage(media.backdrop || media.cover || media.image);
 
         detailPoster.style.backgroundImage = poster
             ? "url('" + poster.replace(/'/g, "%27") + "')"

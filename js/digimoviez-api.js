@@ -5,6 +5,7 @@
     var API_BASE = "http://138.124.53.174/digimoviez-api/";
     var SESSION_BASE = "http://138.124.53.174/digimoviez-session/";
 
+    
     function getImageUrl(imageUrl) {
         if (!imageUrl) return "";
 
@@ -20,9 +21,15 @@
             return "";
         }
 
-        return SESSION_BASE + "image?url=" +
-            encodeURIComponent(url);
+        var proxyPrefix = SESSION_BASE + "image?url=";
+
+        if (url.indexOf(proxyPrefix) === 0) {
+            return url;
+        }
+
+        return proxyPrefix + encodeURIComponent(url);
     }
+
 
     function request(body, callback, page) {
         var xhr = new XMLHttpRequest();
