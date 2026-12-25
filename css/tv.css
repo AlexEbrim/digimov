@@ -1698,3 +1698,69 @@ button {
         margin-bottom: 23px;
     }
 }
+
+/* MORE PAGE - SKELETON LOADING CARD */
+
+#more-results .more-loading-card {
+    position: relative;
+    flex: 0 0 190px;
+    width: 190px;
+    height: 285px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 223, 87, .12);
+    border-radius: 13px;
+    background: linear-gradient(
+        110deg,
+        #171717 8%,
+        #292719 18%,
+        #171717 33%
+    );
+    background-size: 200% 100%;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, .2);
+    animation: moreSkeletonLoading 1.5s ease-in-out infinite;
+    pointer-events: none;
+}
+
+#more-results .more-loading-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -100%;
+    width: 60%;
+    height: 100%;
+    background: linear-gradient(
+        90deg,
+        transparent,
+        rgba(255, 223, 87, .09),
+        transparent
+    );
+    animation: moreSkeletonShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes moreSkeletonLoading {
+    0% {
+        background-position: 100% 0;
+    }
+
+    100% {
+        background-position: -100% 0;
+    }
+}
+
+@keyframes moreSkeletonShimmer {
+    0% {
+        right: -100%;
+    }
+
+    100% {
+        right: 150%;
+    }
+}
+
+@media (max-height: 800px) {
+    #more-results .more-loading-card {
+        flex-basis: 165px;
+        width: 165px;
+        height: 245px;
+    }
+}

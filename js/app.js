@@ -1049,6 +1049,30 @@ function loadRecentMedia() {
             : "عنوانی برای نمایش پیدا نشد.";
     }
 
+    function showMoreLoadingCard() {
+    if (!moreOpen) return;
+
+    var existing = document.getElementById("more-loading-card");
+
+    if (existing) return;
+
+    var card = document.createElement("div");
+
+    card.id = "more-loading-card";
+    card.className = "card more-loading-card";
+    card.setAttribute("aria-hidden", "true");
+
+    moreResultsContainer.appendChild(card);
+}
+
+function hideMoreLoadingCard() {
+    var card = document.getElementById("more-loading-card");
+
+    if (card && card.parentNode) {
+        card.parentNode.removeChild(card);
+    }
+}
+
     function loadMorePage() {
         if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
             return;
@@ -1056,7 +1080,7 @@ function loadRecentMedia() {
 
         moreLoading = true;
         updateMoreStatus();
-
+        showMoreLoadingCard();
         var requestedPage = morePage + 1;
         var requestId = moreRequestId;
         var oldLength = moreItems.length;
@@ -1067,6 +1091,7 @@ function loadRecentMedia() {
 
             if (error) {
                 moreLoading = false;
+                hideMoreLoadingCard();
                 moreStatus.textContent = "دریافت صفحه بعد ناموفق بود.";
                 console.log("[DigiMoviez More] " + error.message);
                 return;
@@ -1081,7 +1106,7 @@ function loadRecentMedia() {
                 if (!moreOpen || requestId !== moreRequestId) return;
 
                 moreLoading = false;
-
+                hideMoreLoadingCard();
                 for (var i = 0; i < normalizedItems.length; i++) {
                     moreItems.push(normalizedItems[i]);
                 }
@@ -1136,7 +1161,7 @@ function loadRecentMedia() {
         moreHasMore = homePageItemCount >= 20;
         moreLoading = false;
         selectedMoreIndex = 0;
-
+        hideMoreLoadingCard();
         homeReturnSelected = Math.min(
             selected,
             Math.max(0, rowItems.length - 1)
