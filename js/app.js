@@ -3735,11 +3735,38 @@ function resumePlayer() {
 
         if (isUp || isDown) {
             if (heroSelected && isDown) {
-                heroSelected = false;
-                selectedRow = 0;
-                selected = 0;
+                var firstAvailableRow = -1;
 
-                updateSelection();
+                for (var i = 0; i < ROWS.length; i++) {
+                    var rowItems = dataByRow[ROWS[i].key] || [];
+
+                    if (rowItems.length > 0) {
+                        firstAvailableRow = i;
+                        break;
+                    }
+                }
+
+                if (firstAvailableRow !== -1) {
+                    heroSelected = false;
+                    recentDeleteFocused = false;
+                    selectedRow = firstAvailableRow;
+                    selected = 0;
+
+                    updateSelection();
+
+                    var firstSection = document.getElementById(
+                        ROWS[firstAvailableRow].sectionId
+                    );
+
+                    var appElement = document.getElementById("app");
+
+                    if (firstSection && appElement) {
+                        var appRect = appElement.getBoundingClientRect();
+                        var sectionRect = firstSection.getBoundingClientRect();
+
+                        appElement.scrollTop += sectionRect.top - appRect.top - 15;
+                    }
+                }
             } else if (
                 !heroSelected &&
                 isUp &&
