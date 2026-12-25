@@ -501,13 +501,16 @@ def get_series_season(data, season_key, quality_index=0):
 def json_response(handler, status, data):
     body = json.dumps(data, ensure_ascii=False).encode("utf-8")
 
-    handler.send_response(status)
-    handler.send_header("Content-Type", "application/json; charset=utf-8")
-    handler.send_header("Content-Length", str(len(body)))
-    handler.send_header("Cache-Control", "no-store")
-    handler.end_headers()
-
-    handler.wfile.write(body)
+    try:
+        handler.send_response(status)
+        handler.send_header("Content-Type", "application/json; charset=utf-8")
+        handler.send_header("Content-Length", str(len(body)))
+        handler.send_header("Cache-Control", "no-store")
+        handler.end_headers()
+        handler.wfile.write(body)
+        handler.wfile.flush()
+    except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, OSError) as error:
+        print("[HTTP CLIENT DISCONNECTED]", repr(error))
 
 
 class Handler(BaseHTTPRequestHandler):

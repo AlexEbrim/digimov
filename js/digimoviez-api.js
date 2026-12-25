@@ -147,11 +147,14 @@
             } catch (e) {}
 
             if (xhr.status < 200 || xhr.status >= 300) {
-                callback(new Error(
+                var requestError = new Error(
                     response && response.error
                         ? response.error
                         : "HTTP " + xhr.status
-                ));
+                );
+
+                requestError.status = xhr.status;
+                callback(requestError);
                 return;
             }
 

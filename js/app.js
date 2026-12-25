@@ -3413,39 +3413,58 @@ DigiMoviezAuth.requireLogin(function (sessionId) {
         document.body.appendChild(subscriptionPanel);
     }
 
-    subscriptionPanel.textContent = "در حال بررسی وضعیت اشتراک...";
+    function checkSubscription(currentSessionId) {
+        subscriptionPanel.textContent = "در حال بررسی وضعیت اشتراک...";
 
-    DigiMoviezAPI.getSubscriptionStatus(sessionId, function (error, result) {
-        if (error) {
-            subscriptionPanel.textContent = "خطا در بررسی وضعیت اشتراک";
-            console.log("[DigiMoviez Subscription]", error.message);
-            return;
-        }
+        DigiMoviezAPI.getSubscriptionStatus(currentSessionId, function (error, result) {
+            if (error) {
+                if (error.status === 401) {
+                    console.log("[DigiMoviez Subscription] Session expired. Requesting QR login.");
 
-        if (result.status === "active") {
-            var expiry = result.subscription && result.subscription.expiry
-                ? result.subscription.expiry
-                : "";
+                    digiMoviezSessionId = "";
+                    subscriptionPanel.textContent = "نشست منقضی شده؛ لطفاً دوباره وارد شوید.";
 
-            subscriptionPanel.textContent =
-                "اشتراک فعال است" + (expiry ? " | " + expiry : "");
-        } else if (result.status === "inactive") {
-            subscriptionPanel.textContent = "اشتراک فعالی ندارید";
-        } else if (result.status === "not_logged_in") {
-            subscriptionPanel.textContent = "نشست ورود معتبر نیست";
-        } else {
-            subscriptionPanel.textContent = "وضعیت اشتراک قابل تشخیص نیست";
-        }
+                    DigiMoviezAuth.requireLogin(function (newSessionId) {
+                        digiMoviezSessionId = newSessionId;
+                        app.style.display = "";
+                        checkSubscription(newSessionId);
+                    });
 
-        setTimeout(function () {
-            if (subscriptionPanel && subscriptionPanel.parentNode) {
-                subscriptionPanel.parentNode.removeChild(subscriptionPanel);
+                    return;
+                }
+
+                subscriptionPanel.textContent = "خطا در بررسی وضعیت اشتراک";
+                console.log("[DigiMoviez Subscription]", error.message);
+                return;
             }
-        }, 12000);
-    });
 
+            if (result.status === "active") {
+                var expiry = result.subscription && result.subscription.expiry
+                    ? result.subscription.expiry
+                    : "";
+
+                subscriptionPanel.textContent =
+                    "اشتراک فعال است" + (expiry ? " | " + expiry : "");
+            } else if (result.status === "inactive") {
+                subscriptionPanel.textContent = "اشتراک فعالی ندارید";
+            } else if (result.status === "not_logged_in") {
+                subscriptionPanel.textContent = "نشست ورود معتبر نیست";
+            } else {
+                subscriptionPanel.textContent = "وضعیت اشتراک قابل تشخیص نیست";
+            }
+
+            setTimeout(function () {
+                if (subscriptionPanel && subscriptionPanel.parentNode) {
+                    subscriptionPanel.parentNode.removeChild(subscriptionPanel);
+                }
+            }, 12000);
+        });
+    }
+
+    checkSubscription(sessionId);
     loadDigiMoviezHome();
 });
 
-    updateSelection();
+updateSelection();
+
 })();
