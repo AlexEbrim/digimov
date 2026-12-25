@@ -3852,105 +3852,120 @@ function loadDigiMoviezHome() {
     }
 
 
-    function handlePlayerRemote(event) {
-        if (!playerOpen) return;
+    
+function handlePlayerRemote(event) {
+    if (!playerOpen) return;
 
-        var key = event.key || "";
-        var code = event.keyCode || event.which || 0;
+    var key = event.key || "";
+    var code = event.keyCode || event.which || 0;
 
-        var isLeft = key === "ArrowLeft" || code === 37;
-        var isRight = key === "ArrowRight" || code === 39;
-        var isUp = key === "ArrowUp" || code === 38;
-        var isDown = key === "ArrowDown" || code === 40;
+    var isLeft = key === "ArrowLeft" || code === 37;
+    var isRight = key === "ArrowRight" || code === 39;
+    var isUp = key === "ArrowUp" || code === 38;
+    var isDown = key === "ArrowDown" || code === 40;
 
-        var isOK =
-            key === "Enter" ||
-            key === "Accept" ||
-            key === "Select" ||
-            code === 13 ||
-            code === 23;
+    var isOK =
+        key === "Enter" ||
+        key === "Accept" ||
+        key === "Select" ||
+        code === 13 ||
+        code === 23;
 
-        var isBack =
-            key === "Escape" ||
-            key === "Back" ||
-            key === "Backspace" ||
-            code === 10009 ||
-            code === 461 ||
-            code === 27 ||
-            code === 8;
+    var isBack =
+        key === "Escape" ||
+        key === "Back" ||
+        key === "Backspace" ||
+        code === 10009 ||
+        code === 461 ||
+        code === 27 ||
+        code === 8;
 
-                if (subtitleMenuOpen) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
+    if (subtitleMenuOpen) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
 
-            if (isLeft) {
-                cycleSubtitleTrack(-1);
-                return;
-            }
-
-            if (isRight) {
-                cycleSubtitleTrack(1);
-                return;
-            }
-
-            if (isOK || isBack || isUp || isDown) {
-                closeSubtitleMenu();
-                return;
-            }
-
+        if (isLeft) {
+            cycleSubtitleTrack(1);
             return;
         }
 
-        if (isUp && playerCaptions.length) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-
-            openSubtitleMenu();
+        if (isRight) {
+            cycleSubtitleTrack(-1);
             return;
         }
 
-        if (isBack) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            closePlayer();
+        if (isOK || isBack || isUp || isDown) {
+            closeSubtitleMenu();
             return;
         }
 
-        if (isUp || isDown) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
+        return;
+    }
 
+    if (isUp) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        var footer = document.querySelector(".player-footer");
+        var seekbarVisible =
+            footer && !footer.classList.contains("hidden");
+
+        if (!seekbarVisible) {
             showPlayerFooter();
             return;
         }
 
-        if (isOK) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-
-            if (playerPlaying) {
-                pausePlayer();
-            } else if (playerPaused) {
-                resumePlayer();
-            }
-
+        if (playerCaptions.length) {
+            openSubtitleMenu();
             return;
         }
 
-        if (isLeft || isRight) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
+        showPlayerFooter();
+        return;
+    }
 
-            if (playerPlaying) {
-                startSeekHold(isRight);
-            }
-
-            return;
-        }
-
+    if (isBack) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        closePlayer();
+        return;
     }
+
+    if (isDown) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        showPlayerFooter();
+        return;
+    }
+
+    if (isOK) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (playerPlaying) {
+            pausePlayer();
+        } else if (playerPaused) {
+            resumePlayer();
+        }
+
+        return;
+    }
+
+    if (isLeft || isRight) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (playerPlaying) {
+            startSeekHold(isRight);
+        }
+
+        return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+}
+
 
 
     function updatePlayerControls() {
