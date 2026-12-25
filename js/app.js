@@ -1536,7 +1536,7 @@ var playerHlsResolution = "";
             .toLowerCase();
 
         var isHls = /\.m3u8$/i.test(cleanUrl);
-        var isMp4 = /\.mp4$/i.test(cleanUrl);
+        var isMp4 = /\.mp4$/i.test(cleanUrl) || /\/trailer\/[a-z0-9_-]+$/i.test(cleanUrl);
         var isMkv = /\.mkv$/i.test(cleanUrl);
 
         if (isHls) {
@@ -2326,39 +2326,67 @@ var playerHlsResolution = "";
 
                 if (error) {
                     console.log("[DigiMoviez Series Detail]", error.message);
-                    setDetailTrailer(media, null);
+                    setDetailTrailer(media);
                     return;
                 }
 
                 console.log("[DigiMoviez Series Detail]", detail);
                 console.log("[DigiMoviez Series Trailer]", detail.trailer_url);
 
-                setDetailTrailer(media, detail);
+                setDetailTrailer(media);
             }
         );
     }
 
-        function setDetailTrailer(media, detail) {
-        var originalTrailerUrl = detail &&
-            typeof detail.trailer_url === "string"
-            ? detail.trailer_url
-            : "";
-
+    function setDetailTrailer(media) {
         media.trailerUrl = "";
 
-        if (!originalTrailerUrl || !digiMoviezSessionId) {
+        if (!digiMoviezSessionId) {
             continueButton.textContent = "ادامه تماشا";
             continueButton.disabled = false;
             continueButton.style.opacity = "1";
-
-            var hasSavedProgress = Number(media.position) > 0;
-            continueButton.style.display = hasSavedProgress
-                ? "inline-flex"
-                : "none";
-
+            continueButton.style.display =
+                Number(media.position) > 0 ? "inline-flex" : "none";
             updateDetailsSelection();
             return;
         }
+
+        continueButton.textContent = "در حال آماده‌سازی تریلر...";
+        continueButton.disabled = true;
+        continueButton.style.opacity = "0.5";
+        continueButton.style.display = "inline-flex";
+
+        DigiMoviezAPI.getTrailerStreamUrl(
+            digiMoviezSessionId,
+            media.id,
+            function (error, streamUrl) {
+                if (!detailOpen || activeMedia !== media) return;
+
+                if (error) {
+                    console.log("[TRAILER PARSE ERROR]", error.message);
+
+                    media.trailerUrl = "";
+                    continueButton.textContent = "ادامه تماشا";
+                    continueButton.disabled = false;
+                    continueButton.style.opacity = "1";
+                    continueButton.style.display =
+                        Number(media.position) > 0 ? "inline-flex" : "none";
+
+                    updateDetailsSelection();
+                    return;
+                }
+
+                media.trailerUrl = streamUrl;
+                continueButton.textContent = "مشاهده تریلر";
+                continueButton.disabled = false;
+                continueButton.style.opacity = "1";
+                continueButton.style.display = "inline-flex";
+
+                console.log("[TRAILER PARSE READY]", streamUrl);
+                updateDetailsSelection();
+            }
+        );
+    }
 
         continueButton.textContent = "در حال آماده‌سازی تریلر...";
         continueButton.disabled = true;
@@ -2431,7 +2459,7 @@ var playerHlsResolution = "";
                     return;
                 }
 
-                setDetailTrailer(media, detail);
+                setDetailTrailer(media);
 
                 media.sources = extractMovieSources(detail);
 

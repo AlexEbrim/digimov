@@ -917,6 +917,7 @@ class Handler(BaseHTTPRequestHandler):
                 "success": False,
                 "error": "Could not load playback"
             })
+
     def create_trailer_stream(self, data):
         session_id = self.headers.get("X-Session-ID", "")
         item = get_session(session_id)
@@ -928,33 +929,91 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
 
-        trailer_url = str(data.get("url") or "").strip()
-        parsed_url = urlparse(trailer_url)
+        try:
+            post_id = int(data.get("post_id") or 0)
+            if post_id <= 0:
+                raise ValueError("Invalid post_id")
 
-        if (
-            parsed_url.scheme != "https"
-            or parsed_url.hostname != "dl3.freeserver.top"
-            or not parsed_url.path.lower().endswith(".mp4")
-        ):
-            json_response(self, 400, {
-                "success": False,
-                "error": "Invalid trailer URL"
+            response = item["http"].get(
+                BASE_URL + "/",
+                params={"p": post_id},
+                headers={
+                    "Referer": BASE_URL + "/",
+                    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+                },
+                timeout=35
+            )
+            response.raise_for_status()
+
+            if "account/login" in response.url.lower():
+                item["logged_in"] = False
+                raise PermissionError("Login session expired")
+
+            trailer_url = ""
+
+            tags = re.findall(r"<[^>]+>", response.text)
+
+            for tag in tags:
+                if not re.search(
+                    r'\bclass\s*=\s*["\'][^"\']*\bon_trailer_bottom\b',
+                    tag,
+                    re.I
+                ):
+                    continue
+
+                match = re.search(
+                    r'\bdata-trailerlink\s*=\s*["\']([^"\']+)',
+                    tag,
+                    re.I
+                )
+
+                if match:
+                    trailer_url = match.group(1)
+                    break
+
+            trailer_url = trailer_url.replace("&amp;", "&")
+
+            parsed_url = urlparse(trailer_url)
+
+            if (
+                parsed_url.scheme != "https"
+                or parsed_url.hostname != "dl3.onlinedigi.top"
+                or not parsed_url.path.lower().endswith(".mp4")
+            ):
+                json_response(self, 404, {
+                    "success": False,
+                    "error": "Trailer not found on movie page"
+                })
+                return
+
+            token = secrets.token_urlsafe(32)
+
+            with trailer_tokens_lock:
+                trailer_tokens[token] = {
+                    "session_id": session_id,
+                    "url": trailer_url,
+                    "created_at": time.time()
+                }
+
+            print("[TRAILER] Extracted from movie page:", post_id)
+
+            json_response(self, 200, {
+                "success": True,
+                "stream_path": "/digimoviez-session/trailer/" + token
             })
-            return
 
-        token = secrets.token_urlsafe(32)
+        except PermissionError as exc:
+            json_response(self, 401, {
+                "success": False,
+                "error": str(exc)
+            })
 
-        with trailer_tokens_lock:
-            trailer_tokens[token] = {
-                "session_id": session_id,
-                "url": trailer_url,
-                "created_at": time.time()
-            }
-
-        json_response(self, 200, {
-            "success": True,
-            "stream_path": "/digimoviez-session/trailer/" + token
-        })
+        except Exception as exc:
+            print("[TRAILER EXTRACT ERROR]", repr(exc))
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not extract trailer"
+            })
 
     def stream_trailer(self, token):
         with trailer_tokens_lock:
@@ -1006,10 +1065,6 @@ class Handler(BaseHTTPRequestHandler):
             )
 
             upstream.raise_for_status()
-
-            final_host = urlparse(upstream.url).hostname
-            if final_host != "dl3.freeserver.top":
-                raise ValueError("Unexpected trailer redirect host")
 
             self.send_response(upstream.status_code)
 

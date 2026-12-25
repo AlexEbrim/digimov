@@ -131,12 +131,12 @@
         xhr.send();
     }
 
-    function getTrailerStreamUrl(sessionId, trailerUrl, callback) {
+    function getTrailerStreamUrl(sessionId, movieId, callback) {
         var xhr = new XMLHttpRequest();
 
         xhr.open("POST", SESSION_BASE + "trailer", true);
         xhr.withCredentials = true;
-        xhr.timeout = 25000;
+        xhr.timeout = 35000;
 
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Accept", "application/json");
@@ -169,11 +169,11 @@
         };
 
         xhr.ontimeout = function () {
-            callback(new Error("مهلت ساخت لینک تریلر تمام شد."));
+            callback(new Error("مهلت دریافت تریلر تمام شد."));
         };
 
         xhr.send(JSON.stringify({
-            url: trailerUrl
+            post_id: movieId
         }));
     }
 
