@@ -3734,7 +3734,11 @@ function resumePlayer() {
         }
 
         if (isUp || isDown) {
-            if (heroSelected && isDown) {
+            if (isDown && (
+                heroSelected ||
+                document.activeElement === heroOpen ||
+                heroOpen.classList.contains("active")
+            )) {
                 var firstAvailableRow = -1;
 
                 for (var i = 0; i < ROWS.length; i++) {
@@ -3767,6 +3771,10 @@ function resumePlayer() {
                         appElement.scrollTop += sectionRect.top - appRect.top - 15;
                     }
                 }
+
+                event.preventDefault();
+                event.stopPropagation();
+                return;
             } else if (
                 !heroSelected &&
                 isUp &&
