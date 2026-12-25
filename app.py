@@ -53,7 +53,6 @@ def get_session(session_id):
         item["last_used"] = time.time()
         return item
 
-import json
 
 def extract_series_mv_data(html):
     marker = "window.SeriesMVData"
@@ -68,13 +67,55 @@ def extract_series_mv_data(html):
         raise ValueError("Invalid SeriesMVData declaration")
 
     raw = html[equal + 1:].lstrip()
-
     data, _ = json.JSONDecoder().raw_decode(raw)
 
     if not isinstance(data, dict):
         raise ValueError("Invalid SeriesMVData object")
 
     return data
+
+
+def fetch_series_mv_data(item, post_id, season_id=2, part_id=0):
+    if not item.get("logged_in"):
+        raise PermissionError("User is not logged in")
+
+    url = f"{BASE_URL}/play_series/{post_id}"
+
+    response = item["http"].get(
+        url,
+        params={
+            "season_id": season_id,
+            "part_id": part_id
+        },
+        headers={
+            "Referer": BASE_URL + "/",
+            "X-Requested-With": "XMLHttpRequest"
+        },
+        timeout=30
+    )
+
+    response.raise_for_status()
+
+    final_url = response.url.lower()
+
+    if "account/login" in final_url or "wp-login.php" in final_url:
+        item["logged_in"] = False
+        raise PermissionError("Login session expired")
+
+    return extract_series_mv_data(response.text)
+
+
+def get_series_season(data, season_key, quality_index=0):
+    matches = [
+        season for season in data.get("seasons", [])
+        if str(season.get("season_key")) == str(season_key)
+    ]
+
+    if quality_index < 0 or quality_index >= len(matches):
+        return None
+
+    return matches[quality_index]
+
 
 def json_response(handler, status, data):
     body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -104,6 +145,7 @@ class Handler(BaseHTTPRequestHandler):
     def read_json(self):
         try:
             length = int(self.headers.get("Content-Length", "0"))
+
             if length <= 0 or length > 16384:
                 return {}
 
@@ -159,209 +201,10 @@ class Handler(BaseHTTPRequestHandler):
             "error": "Endpoint not found"
         })
 
-    def series_data(self, query):
-        session_id = self.headers.get("X-Session-ID", "")
-        item = get_session(session_id)
-
-        if not item:
-            json_response(self, 401, {
-                "success": False,
-                "error": "Session expired"
-            })
-            return
-
-        if not item.get("logged_in"):
-            json_response(self, 401, {
-                "success": False,
-                "error": "Not logged in"
-            })
-            return
-
-        try:
-            post_id = int(query.get("post_id", ["0"])[0])
-            season_id = int(query.get("season_id", ["2"])[0])
-
-            if post_id <= 0 or season_id <= 0:
-                raise ValueError("Invalid post_id or season_id")
-
-            data = fetch_series_mv_data(
-                item,
-                post_id,
-                season_id=season_id,
-                part_id=0
-            )
-
-            seasons = data.get("seasons", [])
-
-            json_response(self, 200, {
-                "success": True,
-                "postId": data.get("postId", post_id),
-                "defaultSeason": data.get("defaultSeason", 0),
-                "defaultEpisode": data.get("defaultEpisode", 0),
-                "seasons": seasons
-            })
-
-        except PermissionError as exc:
-            json_response(self, 401, {
-                "success": False,
-                "error": str(exc)
-            })
-
-        except Exception as exc:
-            print("[SERIES ERROR]", repr(exc))
-            json_response(self, 502, {
-                "success": False,
-                "error": "Could not load series"
-            })
-
-
-    def play_episode(self, query):
-        session_id = self.headers.get("X-Session-ID", "")
-        item = get_session(session_id)
-
-        if not item:
-            json_response(self, 401, {
-                "success": False,
-                "error": "Session expired"
-            })
-            return
-
-        if not item.get("logged_in"):
-            json_response(self, 401, {
-                "success": False,
-                "error": "Not logged in"
-            })
-            return
-
-        try:
-            post_id = int(query.get("post_id", ["0"])[0])
-            season_key = int(query.get("season_key", ["0"])[0])
-            episode = int(query.get("episode", ["1"])[0])
-            quality_index = int(query.get("quality_index", ["0"])[0])
-
-            if (
-                post_id <= 0
-                or season_key < 0
-                or episode < 1
-                or quality_index < 0
-            ):
-                raise ValueError("Invalid playback parameters")
-
-            season_id = season_key + 1
-
-            data = fetch_series_mv_data(
-                item,
-                post_id,
-                season_id=season_id,
-                part_id=episode
-            )
-
-            season = get_series_season(
-                data,
-                season_key,
-                quality_index
-            )
-
-            if not season:
-                json_response(self, 404, {
-                    "success": False,
-                    "error": "Season or quality not found"
-                })
-                return
-
-            episodes = season.get("items", [])
-
-            if episode > len(episodes):
-                json_response(self, 404, {
-                    "success": False,
-                    "error": "Episode not found"
-                })
-                return
-
-            selected = episodes[episode - 1]
-
-            if not selected.get("playable"):
-                json_response(self, 403, {
-                    "success": False,
-                    "error": "Episode is not playable"
-                })
-                return
-
-            sources = selected.get("sources") or []
-
-            if not sources:
-                json_response(self, 404, {
-                    "success": False,
-                    "error": "No playback sources found"
-                })
-                return
-
-            json_response(self, 200, {
-                "success": True,
-                "postId": post_id,
-                "season_key": season_key,
-                "episode": episode,
-                "title": selected.get("title", ""),
-                "image": selected.get("image", ""),
-                "sources": sources,
-                "captions": selected.get("captions") or []
-            })
-
-        except PermissionError as exc:
-            json_response(self, 401, {
-                "success": False,
-                "error": str(exc)
-            })
-
-        except Exception as exc:
-            print("[PLAYBACK ERROR]", repr(exc))
-            json_response(self, 502, {
-                "success": False,
-                "error": "Could not load playback"
-            })
-
-    def fetch_series_mv_data(item, post_id, season_id=2, part_id=0):
-        if not item.get("logged_in"):
-            raise PermissionError("User is not logged in")
-
-        url = f"{BASE_URL}/play_series/{post_id}"
-        response = item["http"].get(
-            url,
-            params={
-                "season_id": season_id,
-                "part_id": part_id
-            },
-            headers={
-                "Referer": BASE_URL + "/",
-                "X-Requested-With": "XMLHttpRequest"
-            },
-            timeout=30
-        )
-
-        response.raise_for_status()
-
-        final_url = response.url.lower()
-        if "account/login" in final_url or "wp-login.php" in final_url:
-            item["logged_in"] = False
-            raise PermissionError("Login session expired")
-
-        return extract_series_mv_data(response.text)
-
-
-    def get_series_season(data, season_key, quality_index=0):
-        matches = [
-            season for season in data.get("seasons", [])
-            if str(season.get("season_key")) == str(season_key)
-        ]
-
-        if quality_index < 0 or quality_index >= len(matches):
-            return None
-
-        return matches[quality_index]
-
     def create_session(self):
         try:
             upstream = requests.Session()
+
             upstream.headers.update({
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
                 "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
@@ -377,6 +220,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if not nonce:
                 print("[QR] Nonce not found")
+
                 json_response(self, 502, {
                     "success": False,
                     "error": "QR security nonce not found"
@@ -443,6 +287,7 @@ class Handler(BaseHTTPRequestHandler):
 
         except Exception as exc:
             print("[QR CREATE ERROR]", repr(exc))
+
             json_response(self, 502, {
                 "success": False,
                 "error": "Could not create QR session"
@@ -522,9 +367,160 @@ class Handler(BaseHTTPRequestHandler):
 
         except Exception as exc:
             print("[QR POLL ERROR]", repr(exc))
+
             json_response(self, 502, {
                 "success": False,
                 "error": "QR polling request failed"
+            })
+
+    def series_data(self, query):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        if not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Not logged in"
+            })
+            return
+
+        try:
+            post_id = int(query.get("post_id", ["0"])[0])
+            season_id = int(query.get("season_id", ["2"])[0])
+
+            if post_id <= 0 or season_id <= 0:
+                raise ValueError("Invalid post_id or season_id")
+
+            data = fetch_series_mv_data(
+                item,
+                post_id,
+                season_id=season_id,
+                part_id=0
+            )
+
+            json_response(self, 200, {
+                "success": True,
+                "postId": data.get("postId", post_id),
+                "defaultSeason": data.get("defaultSeason", 0),
+                "defaultEpisode": data.get("defaultEpisode", 0),
+                "seasons": data.get("seasons", [])
+            })
+
+        except PermissionError as exc:
+            json_response(self, 401, {
+                "success": False,
+                "error": str(exc)
+            })
+
+        except Exception as exc:
+            print("[SERIES ERROR]", repr(exc))
+
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not load series"
+            })
+
+    def play_episode(self, query):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        if not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Not logged in"
+            })
+            return
+
+        try:
+            post_id = int(query.get("post_id", ["0"])[0])
+            season_key = int(query.get("season_key", ["0"])[0])
+            episode = int(query.get("episode", ["1"])[0])
+            quality_index = int(query.get("quality_index", ["0"])[0])
+
+            if (
+                post_id <= 0
+                or season_key < 0
+                or episode < 1
+                or quality_index < 0
+            ):
+                raise ValueError("Invalid playback parameters")
+
+            data = fetch_series_mv_data(
+                item,
+                post_id,
+                season_id=season_key + 1,
+                part_id=episode
+            )
+
+            season = get_series_season(
+                data,
+                season_key,
+                quality_index
+            )
+
+            if not season:
+                json_response(self, 404, {
+                    "success": False,
+                    "error": "Season or quality not found"
+                })
+                return
+
+            episodes = season.get("items", [])
+
+            if episode > len(episodes):
+                json_response(self, 404, {
+                    "success": False,
+                    "error": "Episode not found"
+                })
+                return
+
+            selected = episodes[episode - 1]
+            sources = selected.get("sources") or []
+
+            if not selected.get("playable") or not sources:
+                json_response(self, 404, {
+                    "success": False,
+                    "error": "No playable source found"
+                })
+                return
+
+            json_response(self, 200, {
+                "success": True,
+                "postId": post_id,
+                "season_key": season_key,
+                "episode": episode,
+                "title": selected.get("title", ""),
+                "image": selected.get("image", ""),
+                "sources": sources,
+                "captions": selected.get("captions") or []
+            })
+
+        except PermissionError as exc:
+            json_response(self, 401, {
+                "success": False,
+                "error": str(exc)
+            })
+
+        except Exception as exc:
+            print("[PLAYBACK ERROR]", repr(exc))
+
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not load playback"
             })
 
     def subscription_status(self):
@@ -621,6 +617,7 @@ class Handler(BaseHTTPRequestHandler):
 
         except Exception as exc:
             print("[SUBSCRIPTION ERROR]", repr(exc))
+
             json_response(self, 502, {
                 "success": False,
                 "status": "error"
@@ -655,4 +652,3 @@ if __name__ == "__main__":
 
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.serve_forever()
-
