@@ -5,7 +5,7 @@ import time
 import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, urljoin
 import os
 import tempfile
 import requests
@@ -26,6 +26,148 @@ SESSION_TTL = 30 * 24 * 60 * 60
 SESSION_FILE = "/opt/digimoviez-session/sessions.json"
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+
+def fetch_movie_play_sources(item, movie_id):
+    if not item.get("logged_in"):
+        raise PermissionError("User is not logged in")
+
+    play_url = f"{BASE_URL}/play/{movie_id}/"
+
+    response = item["http"].get(
+        play_url,
+        headers={
+            "Referer": BASE_URL + "/",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        },
+        timeout=35
+    )
+
+    response.raise_for_status()
+
+    if "account/login" in response.url.lower():
+        item["logged_in"] = False
+        raise PermissionError("Login session expired")
+
+    html = response.text
+
+    playlist_match = re.search(
+        r"\bplaylist\s*:\s*",
+        html
+    )
+
+    if not playlist_match:
+        raise ValueError("JWPlayer playlist not found")
+
+    raw_playlist = html[playlist_match.end():].lstrip()
+
+    playlist, _ = json.JSONDecoder().raw_decode(raw_playlist)
+
+    if not isinstance(playlist, list) or not playlist:
+        raise ValueError("JWPlayer playlist is empty")
+
+    jw_sources = playlist[0].get("sources") or []
+
+    if not jw_sources:
+        raise ValueError("JWPlayer sources not found")
+
+    result = []
+
+    for jw_source in jw_sources:
+        master_url = jw_source.get("file") or jw_source.get("src")
+
+        if not master_url:
+            continue
+
+        master_url = urljoin(response.url, master_url)
+
+        master_response = item["http"].get(
+            master_url,
+            headers={
+                "Referer": response.url,
+                "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,*/*"
+            },
+            timeout=30
+        )
+
+        master_response.raise_for_status()
+
+        playlist_text = master_response.text
+        lines = playlist_text.splitlines()
+
+        variants = []
+
+        for index, line in enumerate(lines):
+            line = line.strip()
+
+            if not line.startswith("#EXT-X-STREAM-INF:"):
+                continue
+
+            resolution_match = re.search(
+                r"RESOLUTION=(\d+)x(\d+)",
+                line
+            )
+
+            if not resolution_match:
+                continue
+
+            width = int(resolution_match.group(1))
+            height = int(resolution_match.group(2))
+
+            if height >= 900:
+                label = "1080p"
+            elif height >= 650:
+                label = "720p"
+            elif height >= 400:
+                label = "480p"
+            else:
+                label = str(height) + "p"
+
+            variant_url = ""
+
+            for next_index in range(index + 1, len(lines)):
+                candidate = lines[next_index].strip()
+
+                if candidate and not candidate.startswith("#"):
+                    variant_url = urljoin(
+                        master_response.url,
+                        candidate
+                    )
+                    break
+
+            if not variant_url:
+                continue
+
+            variants.append({
+                "label": label,
+                "quality": label,
+                "resolution": f"{width}x{height}",
+                "url": variant_url,
+                "playable": True
+            })
+
+        if variants:
+            result.extend(variants)
+        else:
+            result.append({
+                "label": jw_source.get("label") or "پخش خودکار",
+                "quality": "Auto",
+                "url": master_url,
+                "playable": True
+            })
+
+    unique = []
+    seen = set()
+
+    for source in result:
+        source_url = source.get("url")
+
+        if not source_url or source_url in seen:
+            continue
+
+        seen.add(source_url)
+        unique.append(source)
+
+    return unique
 
 def save_sessions():
     try:
@@ -830,7 +972,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             try:
-                qualities = fetch_movie_page_qualities(item, movie_id)
+                qualities = fetch_movie_play_sources(item, movie_id)
             except PermissionError:
                 raise
             except Exception as quality_error:

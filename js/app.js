@@ -2061,11 +2061,12 @@ function loadSeriesSeasons(media) {
                         var quality = detail.qualities[i];
 
                         media.sources.push({
-                            label: quality.label,
-                            quality: quality.label,
+                            label: quality.label || quality.quality || "کیفیت نامشخص",
+                            quality: quality.quality || quality.label || "",
+                            resolution: quality.resolution || "",
+                            url: quality.url || "",
                             fromPage: true,
-                            playable: false,
-                            url: ""
+                            playable: quality.playable === true
                         });
                     }
                 }
