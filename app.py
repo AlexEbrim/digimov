@@ -13,7 +13,12 @@ from html.parser import HTMLParser
 
 HOST = "127.0.0.1"
 PORT = 8765
+IMAGE_ALLOWED_HOSTS = {
+    "digimoviez.com"
+}
 
+IMAGE_MAX_SIZE = 15 * 1024 * 1024
+IMAGE_TIMEOUT = 20
 BASE_URL = "https://digimoviez.com"
 LOGIN_URL = BASE_URL + "/account/login/"
 AJAX_URL = BASE_URL + "/wp-admin/admin-ajax.php"
@@ -563,6 +568,10 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         query = parse_qs(parsed.query)
 
+        if path == "/session/image":
+            self.proxy_image(query)
+            return
+
         if path == "/session/subscription":
             self.subscription_status()
             return
@@ -767,6 +776,115 @@ class Handler(BaseHTTPRequestHandler):
                 "success": False,
                 "error": "QR polling request failed"
             })
+
+    def proxy_image(self, query):
+        image_url = query.get("url", [""])[0].strip()
+
+        if not image_url:
+            json_response(self, 400, {
+                "success": False,
+                "error": "Image URL is required"
+            })
+            return
+
+        parsed = urlparse(image_url)
+        hostname = (parsed.hostname or "").lower()
+
+        allowed = any(
+            hostname == domain or hostname.endswith("." + domain)
+            for domain in IMAGE_ALLOWED_HOSTS
+        )
+
+        if parsed.scheme not in ("http", "https") or not allowed:
+            json_response(self, 403, {
+                "success": False,
+                "error": "Image host is not allowed"
+            })
+            return
+
+        try:
+            response = requests.get(
+                image_url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Referer": BASE_URL + "/",
+                    "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
+                },
+                timeout=IMAGE_TIMEOUT,
+                allow_redirects=True,
+                stream=True
+            )
+
+            response.raise_for_status()
+
+            final_parsed = urlparse(response.url)
+            final_hostname = (final_parsed.hostname or "").lower()
+
+            final_allowed = any(
+                final_hostname == domain or
+                final_hostname.endswith("." + domain)
+                for domain in IMAGE_ALLOWED_HOSTS
+            )
+
+            if final_parsed.scheme not in ("http", "https") or not final_allowed:
+                response.close()
+                self.send_error(403, "Image redirect host is not allowed")
+                return
+
+            content_type = response.headers.get(
+                "Content-Type", ""
+            ).split(";")[0].strip().lower()
+
+            allowed_types = {
+                "image/jpeg",
+                "image/png",
+                "image/webp",
+                "image/gif",
+                "image/avif",
+                "image/bmp",
+                "image/x-icon"
+            }
+
+            if content_type not in allowed_types:
+                response.close()
+                self.send_error(415, "Unsupported image type")
+                return
+
+            content_length = response.headers.get("Content-Length")
+
+            if content_length:
+                try:
+                    if int(content_length) > IMAGE_MAX_SIZE:
+                        response.close()
+                        self.send_error(413, "Image is too large")
+                        return
+                except ValueError:
+                    pass
+
+            image_data = response.raw.read(IMAGE_MAX_SIZE + 1)
+            response.close()
+
+            if not image_data or len(image_data) > IMAGE_MAX_SIZE:
+                self.send_error(413, "Image is empty or too large")
+                return
+
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(image_data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+
+            self.wfile.write(image_data)
+            self.wfile.flush()
+
+        except requests.RequestException as exc:
+            print("[IMAGE PROXY ERROR]", repr(exc))
+
+            self.send_error(502, "Unable to fetch image")
+
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            print("[IMAGE CLIENT DISCONNECTED]", repr(exc))
 
     def series_data(self, query):
         session_id = self.headers.get("X-Session-ID", "")

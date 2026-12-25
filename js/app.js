@@ -326,7 +326,14 @@ var playerHlsResolution = "";
             result = "https:" + result;
         }
 
-        return result;
+        if (
+            window.DigiMoviezAPI &&
+            typeof window.DigiMoviezAPI.getImageUrl === "function"
+        ) {
+            return window.DigiMoviezAPI.getImageUrl(result);
+        }
+
+        return "";
     }
 
     function extractArray(data) {
