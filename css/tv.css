@@ -1865,3 +1865,8 @@ button {
     color: #aaa;
     font-size: 13px;
 }
+
+#player-screen #html-player::cue {
+    color: transparent;
+    background: transparent;
+}

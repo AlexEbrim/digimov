@@ -2093,173 +2093,120 @@ function loadDigiMoviezHome() {
     }
 
     function loadPlayerCaptions() {
-        if (!playerCaptions.length || !digiMoviezSessionId) {
-            updateSubtitleButton();
-            return;
-        }
+    if (!playerCaptions.length || !digiMoviezSessionId) {
+        updateSubtitleButton();
+        return;
+    }
 
-        var requestId = subtitleRequestId;
-        playerSubtitleData = new Array(playerCaptions.length);
+    var requestId = subtitleRequestId;
+    playerSubtitleData = new Array(playerCaptions.length);
 
-        for (var i = 0; i < playerCaptions.length; i++) {
-            (function (index) {
-                var caption = playerCaptions[index];
+    for (var i = 0; i < playerCaptions.length; i++) {
+        (function (index) {
+            var caption = playerCaptions[index];
 
-                if (!caption || !caption.file) return;
+            if (!caption || !caption.file) return;
 
-                var xhr = new XMLHttpRequest();
+            var xhr = new XMLHttpRequest();
 
-                var url =
-                    "http://138.124.53.174/digimoviez-session/subtitle" +
-                    "?url=" + encodeURIComponent(caption.file);
+            var url =
+                "http://138.124.53.174/digimoviez-session/subtitle" +
+                "?url=" + encodeURIComponent(caption.file);
 
-                xhr.open("GET", url, true);
-                xhr.setRequestHeader(
-                    "X-Session-ID",
-                    digiMoviezSessionId
-                );
+            xhr.open("GET", url, true);
+            xhr.setRequestHeader(
+                "X-Session-ID",
+                digiMoviezSessionId
+            );
 
-                xhr.timeout = 25000;
+            xhr.timeout = 25000;
 
-                xhr.onload = function () {
-                    if (
-                        requestId !== subtitleRequestId ||
-                        !playerOpen
-                    ) {
-                        return;
-                    }
+            xhr.onload = function () {
+                if (
+                    requestId !== subtitleRequestId ||
+                    !playerOpen
+                ) {
+                    return;
+                }
 
-                    if (xhr.status < 200 || xhr.status >= 300) {
-                        console.log(
-                            "[Bisnor Subtitle] Load failed:",
-                            caption.file,
-                            xhr.status
-                        );
-                        return;
-                    }
+                if (xhr.status < 200 || xhr.status >= 300) {
+                    console.log(
+                        "[Bisnor Subtitle] Load failed:",
+                        caption.file,
+                        xhr.status
+                    );
+                    return;
+                }
 
-                    var vtt = xhr.responseText || "";
+                var vtt = xhr.responseText || "";
 
-                    if (
-                        vtt.replace(/^\uFEFF/, "").indexOf("WEBVTT") !== 0
-                    ) {
-                        console.log(
-                            "[Bisnor Subtitle] Invalid VTT:",
-                            caption.file
-                        );
-                        return;
-                    }
+                if (
+                    vtt.replace(/^\uFEFF/, "").indexOf("WEBVTT") !== 0
+                ) {
+                    console.log(
+                        "[Bisnor Subtitle] Invalid VTT:",
+                        caption.file
+                    );
+                    return;
+                }
 
-                    var data = {
-                        caption: caption,
-                        cues: parseWebVtt(vtt),
-                        trackElement: null,
-                        blobUrl: null,
-                        activeCueIndex: -2
-                    };
+                playerSubtitleData[index] = {
+                    caption: caption,
+                    cues: parseWebVtt(vtt),
+                    trackElement: null,
+                    blobUrl: null,
+                    activeCueIndex: -2
+                };
 
-                    playerSubtitleData[index] = data;
+                if (!subtitleOverlayTimer) {
+                    subtitleOverlayTimer = setInterval(
+                        function () {
+                            if (!playerOpen) return;
 
-                    if (playerEngine === "avplay") {
-                        if (!subtitleOverlayTimer) {
-                            subtitleOverlayTimer = setInterval(
-                                function () {
-                                    if (
-                                        !playerOpen ||
-                                        playerEngine !== "avplay"
-                                    ) {
-                                        return;
-                                    }
-
-                                    updateSubtitleOverlay(
-                                        getPlayerCurrentTime() / 1000
-                                    );
-                                },
-                                200
-                            );
-                        }
-
-                        updateSubtitleOverlay(
-                            getPlayerCurrentTime() / 1000
-                        );
-                    } else {
-                        try {
-                            var blob = new Blob(
-                                [vtt],
-                                { type: "text/vtt;charset=utf-8" }
-                            );
-
-                            var blobUrl = URL.createObjectURL(blob);
-                            var track = document.createElement("track");
-
-                            track.kind = "subtitles";
-                            track.label = getSubtitleDisplayName(caption);
-                            track.srclang =
-                                String(caption.label).toUpperCase() === "ENG"
-                                    ? "en"
-                                    : "fa";
-
-                            track.src = blobUrl;
-                            track.default =
-                                index === selectedSubtitleIndex;
-
-                            data.blobUrl = blobUrl;
-                            data.trackElement = track;
-
-                            track.addEventListener(
-                                "load",
-                                applyBrowserSubtitleSelection
-                            );
-
-                            track.addEventListener(
-                                "error",
-                                function () {
-                                    console.log(
-                                        "[Bisnor Subtitle] Browser track error:",
-                                        caption.file
-                                    );
-                                }
-                            );
-
-                            var video = getActiveVideo();
-
-                            if (video) {
-                                video.appendChild(track);
-                                applyBrowserSubtitleSelection();
+                            if (
+                                playerEngine !== "avplay" &&
+                                playerEngine !== "html5" &&
+                                playerEngine !== "hls"
+                            ) {
+                                return;
                             }
 
-                        } catch (e) {
-                            console.log(
-                                "[Bisnor Subtitle] Track setup error:",
-                                e.message
+                            updateSubtitleOverlay(
+                                getPlayerCurrentTime() / 1000
                             );
-                        }
-                    }
-
-                    updateSubtitleButton();
-                };
-
-                xhr.onerror = function () {
-                    console.log(
-                        "[Bisnor Subtitle] Network error:",
-                        caption.file
+                        },
+                        200
                     );
-                };
+                }
 
-                xhr.ontimeout = function () {
-                    console.log(
-                        "[Bisnor Subtitle] Request timeout:",
-                        caption.file
-                    );
-                };
+                updateSubtitleOverlay(
+                    getPlayerCurrentTime() / 1000
+                );
 
-                xhr.send();
+                updateSubtitleButton();
+            };
 
-            })(i);
-        }
+            xhr.onerror = function () {
+                console.log(
+                    "[Bisnor Subtitle] Network error:",
+                    caption.file
+                );
+            };
 
-        updateSubtitleButton();
+            xhr.ontimeout = function () {
+                console.log(
+                    "[Bisnor Subtitle] Request timeout:",
+                    caption.file
+                );
+            };
+
+            xhr.send();
+
+        })(i);
     }
+
+    updateSubtitleButton();
+}
 
     function startBrowserPlayback(url, startPosition, mode) {
         var video = getActiveVideo();
