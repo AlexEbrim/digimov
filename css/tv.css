@@ -916,6 +916,33 @@ button {
     height: 100%;
 }
 
+/* HTML5 VIDEO - FULL SCREEN */
+#player-screen #html-player {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    display: none;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    background: #000;
+    border: 0;
+    outline: none;
+}
+
+#player-screen #html-player::-webkit-media-controls {
+    display: none !important;
+}
+
+#player-screen #html-player:focus {
+    outline: none;
+}
+
 .player-header {
     position: absolute;
     top: 0;

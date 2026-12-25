@@ -1445,7 +1445,17 @@ function startBrowserPlayback(url, startPosition, mode) {
     video.controls = false;
     video.autoplay = false;
     video.preload = "auto";
-
+    video.style.position = "absolute";
+    video.style.top = "0";
+    video.style.right = "0";
+    video.style.bottom = "0";
+    video.style.left = "0";
+    video.style.width = "100%";
+    video.style.height = "100%";
+    video.style.zIndex = "1";
+    video.style.objectFit = "contain";
+    video.style.background = "#000";
+    video.style.visibility = "visible";
     video.onloadedmetadata = function () {
         var duration = getPlayerDuration();
 
