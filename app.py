@@ -9,7 +9,7 @@ from urllib.parse import urlparse, parse_qs
 import os
 import tempfile
 import requests
-
+from html.parser import HTMLParser
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -199,6 +199,120 @@ def extract_series_mv_data(html):
 
     return data
 
+class MovieQualityParser(HTMLParser):
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img",
+        "input", "link", "meta", "param", "source", "track", "wbr"
+    }
+
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.depth = 0
+        self.item_depth = None
+        self.current = None
+        self.capture_label = False
+        self.label_parts = []
+        self.items = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        classes = (attributes.get("class") or "").split()
+
+        if tag == "div" and "itemdl" in classes and self.current is None:
+            self.current = {
+                "label": "",
+                "download_url": ""
+            }
+            self.item_depth = self.depth
+
+        if self.current is not None:
+            if tag == "h3" and not self.current["label"]:
+                self.capture_label = True
+                self.label_parts = []
+
+            if tag == "a" and "btn_dl" in classes:
+                href = attributes.get("href") or ""
+                if href.startswith("http"):
+                    self.current["download_url"] = href
+
+        if tag not in self.VOID_TAGS:
+            self.depth += 1
+
+    def handle_data(self, data):
+        if self.capture_label:
+            self.label_parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "h3" and self.capture_label:
+            self.capture_label = False
+            self.current["label"] = " ".join(
+                " ".join(self.label_parts).split()
+            )
+
+        if tag not in self.VOID_TAGS:
+            self.depth = max(0, self.depth - 1)
+
+        if (
+            tag == "div" and
+            self.current is not None and
+            self.depth == self.item_depth
+        ):
+            label = self.current["label"]
+            download_url = self.current["download_url"]
+
+            if label and download_url:
+                self.items.append({
+                    "label": label
+                })
+
+            self.current = None
+            self.item_depth = None
+
+
+def fetch_movie_page_qualities(item, movie_id):
+    if not item.get("logged_in"):
+        raise PermissionError("User is not logged in")
+
+    response = item["http"].get(
+        BASE_URL + "/",
+        params={"p": movie_id},
+        headers={
+            "Referer": BASE_URL + "/",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        },
+        timeout=35
+    )
+
+    response.raise_for_status()
+
+    final_url = response.url.lower()
+
+    if "account/login" in final_url or "wp-login.php" in final_url:
+        item["logged_in"] = False
+        raise PermissionError("Login session expired")
+
+    parser = MovieQualityParser()
+    parser.feed(response.text)
+    parser.close()
+
+    unique = []
+    seen = set()
+
+    for quality in parser.items:
+        label = quality["label"]
+        key = label.lower()
+
+        if key in seen:
+            continue
+
+        seen.add(key)
+        unique.append({
+            "label": label,
+            "from_page": True,
+            "playable": False
+        })
+
+    return unique
 
 def fetch_series_mv_data(item, post_id, season_id=2, part_id=0):
     if not item.get("logged_in"):
@@ -655,6 +769,111 @@ class Handler(BaseHTTPRequestHandler):
             })
 
     def movie_detail(self, query):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        if not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Not logged in"
+            })
+            return
+
+        try:
+            movie_id = int(query.get("post_id", ["0"])[0])
+
+            if movie_id <= 0:
+                raise ValueError("Invalid movie_id")
+
+            url = BASE_URL + "/api/app/v1/get_movie_detail"
+
+            response = item["http"].get(
+                url,
+                params={"movie_id": movie_id},
+                headers={
+                    "Referer": BASE_URL + "/",
+                    "Origin": BASE_URL,
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                },
+                timeout=35
+            )
+
+            response.raise_for_status()
+
+            final_url = response.url.lower()
+
+            if "account/login" in final_url or "wp-login.php" in final_url:
+                item["logged_in"] = False
+
+                json_response(self, 401, {
+                    "success": False,
+                    "error": "Login session expired"
+                })
+                return
+
+            data = response.json()
+
+            if not isinstance(data, dict) or data.get("status") is not True:
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "Invalid movie detail response",
+                    "details": data
+                })
+                return
+
+            try:
+                qualities = fetch_movie_page_qualities(item, movie_id)
+            except PermissionError:
+                raise
+            except Exception as quality_error:
+                print(
+                    "[MOVIE QUALITY ERROR]",
+                    movie_id,
+                    repr(quality_error)
+                )
+                qualities = []
+
+            print(
+                "[MOVIE] Loaded:",
+                movie_id,
+                "need_subscription:",
+                data.get("need_subscription"),
+                "online:",
+                bool(data.get("movie_online_urls")),
+                "hls:",
+                bool(data.get("hls_online_urls")),
+                "page_qualities:",
+                len(qualities)
+            )
+
+            json_response(self, 200, {
+                "success": True,
+                "detail": data,
+                "qualities": qualities
+            })
+
+        except PermissionError as exc:
+            json_response(self, 401, {
+                "success": False,
+                "error": str(exc)
+            })
+
+        except Exception as exc:
+            print("[MOVIE DETAIL ERROR]", repr(exc))
+
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not load movie detail"
+            })
+            
         session_id = self.headers.get("X-Session-ID", "")
         item = get_session(session_id)
 

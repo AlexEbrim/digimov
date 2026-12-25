@@ -116,6 +116,7 @@
                 return;
             }
 
+            response.detail.qualities = response.qualities || [];
             callback(null, response.detail);
         };
 

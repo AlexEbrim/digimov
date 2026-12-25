@@ -660,7 +660,7 @@ function continueWatching() {
 
     var source = movieSources[selectedMovieQualityIndex];
 
-    if (!source || !source.url) {
+    if (!source || !source.url || source.playable === false) {
         alert("کیفیت ذخیره‌شده در دسترس نیست.");
         return;
     }
@@ -1887,40 +1887,48 @@ function loadSeriesSeasons(media) {
     }
 
     function getMovieQualityLabel(source) {
-        if (!source) return "تریلر";
+    if (!source) return "کیفیت نامشخص";
 
-        var values = [
-            source.quality,
-            source.resolution,
-            source.name,
-            source.title,
-            source.label,
-        ];
-
-        var qualityRegex = /(2160|1440|1080|720|576|540|480|360)/i;
-
-        for (var i = 0; i < values.length; i++) {
-            if (values[i] === undefined || values[i] === null) continue;
-
-            var match = String(values[i]).match(qualityRegex);
-
-            if (match) {
-                return match[1] + "p";
-            }
-        }
-
-        if (source.url) {
-            var urlMatch = String(source.url).match(
-                /(?:^|[^0-9])(2160|1440|1080|720|576|540|480|360)\s*p?(?:[^0-9]|$)/i,
-            );
-
-            if (urlMatch) {
-                return urlMatch[1] + "p";
-            }
-        }
-
-        return "تریلر";
+    if (source.fromPage && source.label) {
+        return String(source.label);
     }
+
+    if (source.display_label) {
+        return String(source.display_label);
+    }
+
+    var values = [
+        source.quality,
+        source.resolution,
+        source.name,
+        source.title,
+        source.label
+    ];
+
+    var qualityRegex = /(2160|1440|1080|720|576|540|480|360)/i;
+
+    for (var i = 0; i < values.length; i++) {
+        if (values[i] === undefined || values[i] === null) continue;
+
+        var match = String(values[i]).match(qualityRegex);
+
+        if (match) {
+            return match[1] + "p";
+        }
+    }
+
+    if (source.url) {
+        var urlMatch = String(source.url).match(
+            /(?:^|[^0-9])(2160|1440|1080|720|576|540|480|360)\s*p?(?:[^0-9]|$)/i
+        );
+
+        if (urlMatch) {
+            return urlMatch[1] + "p";
+        }
+    }
+
+    return "کیفیت نامشخص";
+}
 
     function extractMovieSources(detail) {
         var result = [];
@@ -2045,6 +2053,23 @@ function loadSeriesSeasons(media) {
 
                 media.sources = extractMovieSources(detail);
 
+                if (!media.sources.length && detail.qualities &&
+                    detail.qualities.length) {
+                    media.sources = [];
+
+                    for (var i = 0; i < detail.qualities.length; i++) {
+                        var quality = detail.qualities[i];
+
+                        media.sources.push({
+                            label: quality.label,
+                            quality: quality.label,
+                            fromPage: true,
+                            playable: false,
+                            url: ""
+                        });
+                    }
+                }
+
                 media.needSubscription = detail.need_subscription === true;
 
                 if (detail.movie_info) {
@@ -2104,7 +2129,13 @@ function loadSeriesSeasons(media) {
         for (var i = 0; i < media.sources.length; i++) {
             var source = media.sources[i];
 
-            if (source && source.url) {
+            if (
+                source &&
+                (
+                    source.url ||
+                    (source.fromPage && source.label)
+                )
+            ) {
                 movieSources.push(source);
             }
         }
@@ -2147,7 +2178,8 @@ function loadSeriesSeasons(media) {
         continueButton.disabled = !(
             Number(media.position) > 0 &&
             resumeSource &&
-            resumeSource.url
+            resumeSource.url &&
+            resumeSource.playable !== false
         );
 
         continueButton.style.opacity =
@@ -2976,11 +3008,18 @@ function loadSeriesSeasons(media) {
                     event.preventDefault();
                     event.stopPropagation();
 
-                    if (movieSources[selectedMovieQualityIndex]) {
+                    var selectedSource = movieSources[selectedMovieQualityIndex];
+
+                    if (selectedSource && selectedSource.url &&
+                        selectedSource.playable !== false) {
                         playMedia(
                             activeMedia,
                             false,
-                            movieSources[selectedMovieQualityIndex],
+                            selectedSource
+                        );
+                    } else if (selectedSource) {
+                        alert(
+                            "این کیفیت در سایت موجود است، اما لینک پخش آنلاین آن هنوز در دسترس نیست."
                         );
                     }
 
