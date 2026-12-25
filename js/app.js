@@ -2,41 +2,6 @@ var dataWorker = null;
 var workerJobs = {};
 var workerJobId = 0;
 
-try {
-    dataWorker = new Worker("js/data-worker.js");
-
-    dataWorker.onmessage = function (event) {
-        var message = event.data;
-        var job = workerJobs[message.id];
-
-        if (!job) return;
-
-        delete workerJobs[message.id];
-
-        if (message.error) {
-            job.done(new Error(message.error));
-        } else {
-            job.done(null, message.result);
-        }
-    };
-
-    dataWorker.onerror = function (error) {
-        console.log("[Bisnor TV] Worker error: " + error.message);
-
-        dataWorker = null;
-
-        for (var id in workerJobs) {
-            if (workerJobs.hasOwnProperty(id)) {
-                var job = workerJobs[id];
-                delete workerJobs[id];
-                job.done(new Error("Worker unavailable"));
-            }
-        }
-    };
-} catch (e) {
-    console.log("[Bisnor TV] Worker unavailable: " + e.message);
-}
-
 (function () {
     "use strict";
 
@@ -525,64 +490,6 @@ var hlsPlayer = null;
         processBatch();
     }
 
-    function request(url, done) {
-        var xhr = new XMLHttpRequest();
-        var finished = false;
-
-        function finish(error, data) {
-            if (finished) return;
-            finished = true;
-            done(error, data);
-        }
-
-        xhr.open("GET", url, true);
-        xhr.setRequestHeader("Accept", "application/json");
-        xhr.timeout = 14000;
-
-        xhr.onreadystatechange = function () {
-            if (xhr.readyState !== 4) return;
-
-            if (xhr.status >= 200 && xhr.status < 300) {
-                finish(null, xhr.responseText);
-            } else {
-                finish(new Error("HTTP " + xhr.status));
-            }
-        };
-
-        xhr.onerror = function () {
-            finish(new Error("خطای ارتباط با سرور"));
-        };
-
-        xhr.ontimeout = function () {
-            finish(new Error("مهلت اتصال تمام شد"));
-        };
-
-        xhr.send();
-    }
-
-    function fetchEndpoint(path, done) {
-        var serverIndex = 0;
-
-        function tryNext(lastError) {
-            if (serverIndex >= API_SERVERS.length) {
-                done(lastError || new Error("همه سرورها در دسترس نیستند"));
-                return;
-            }
-
-            var server = API_SERVERS[serverIndex++];
-
-            request(server + path, function (error, data) {
-                if (error) {
-                    tryNext(error);
-                } else {
-                    done(null, data);
-                }
-            });
-        }
-
-        tryNext(null);
-    }
-
     function currentList() {
         return dataByRow[ROWS[selectedRow].key] || [];
     }
@@ -993,40 +900,6 @@ function continueWatching() {
         }
 
         renderBatch();
-    }
-
-    function loadRow(rowIndex) {
-        var config = ROWS[rowIndex];
-
-        if (config.key === "recent") {
-            dataByRow.recent = loadRecentMedia();
-
-            renderRow(rowIndex, function () {
-                updateSelection();
-                updateStatus();
-            });
-
-            return;
-        }
-
-        fetchEndpoint(ENDPOINTS[config.key], function (error, raw) {
-            normalizeListAsync(error ? "[]" : raw, config.type, function (list) {
-                dataByRow[config.key] = list;
-
-                renderRow(rowIndex, function () {
-                    if (config.key === "movies" && list.length) {
-                        showBanner(list[0], false);
-                    }
-
-                    if (error) {
-                        console.log("[Bisnor TV] " + config.key + ": " + error.message);
-                    }
-
-                    updateSelection();
-                    updateStatus();
-                });
-            });
-        });
     }
 
     function loadDigiMoviezHome() {
