@@ -5,7 +5,7 @@
     var API_BASE = "http://138.124.53.174/digimoviez-api/";
     var SESSION_BASE = "http://138.124.53.174/digimoviez-session/";
 
-    
+
     function getImageUrl(imageUrl) {
         if (!imageUrl) return "";
 
@@ -32,50 +32,6 @@
 
 
     function request(body, callback, page) {
-        var xhr = new XMLHttpRequest();
-
-        xhr.open("POST", API_BASE + "adv_search_movies", true);
-        xhr.withCredentials = true;
-        xhr.timeout = 3000;
-        xhr.setRequestHeader("Content-Type", "application/json");
-        xhr.setRequestHeader("Accept", "application/json");
-
-        xhr.onload = function () {
-            var response = null;
-
-            try {
-                response = JSON.parse(xhr.responseText);
-            } catch (e) {}
-
-            if (xhr.status < 200 || xhr.status >= 300) {
-                callback(new Error("HTTP " + xhr.status));
-                return;
-            }
-
-            if (!response || response.status !== true ||
-                !response.result || !response.result.items) {
-                callback(new Error("ساختار پاسخ API معتبر نیست."));
-                return;
-            }
-            console.log("[DigiMoviez Pagination] Response:", {
-    requestedPage: bodyData.paged,
-    count: response.result.items.length,
-    firstIds: response.result.items.slice(0, 5).map(function (item) {
-        return item.id;
-    }),
-    resultKeys: Object.keys(response.result)
-});
-            callback(null, response.result.items);
-        };
-
-        xhr.onerror = function () {
-            callback(new Error("ارتباط با API برقرار نشد."));
-        };
-
-        xhr.ontimeout = function () {
-            callback(new Error("مهلت دریافت اطلاعات تمام شد."));
-        };
-
         var bodyData = {
             adv_s: "",
             adv_movie_type: "all",
@@ -106,66 +62,217 @@
         if (body && body.search) {
             bodyData.adv_s = body.search;
         }
+
         console.log("[DigiMoviez Pagination] Request:", {
             requestedPage: bodyData.paged,
             perPage: bodyData.per_page,
             body: bodyData
         });
-        xhr.send(JSON.stringify(bodyData));
+
+        var maxAttempts = 5;
+        var attempt = 0;
+        var completed = false;
+
+        function finish(error, items) {
+            if (completed) return;
+            completed = true;
+            callback(error, items);
+        }
+
+        function retryOrFinish(error, status) {
+            error.status = status || 0;
+
+            var retryable = !status ||
+                status === 429 ||
+                status >= 500;
+
+            if (retryable && attempt < maxAttempts) {
+                console.warn(
+                    "[DigiMoviez Pagination] Retry:",
+                    attempt,
+                    "/",
+                    maxAttempts,
+                    error.message
+                );
+
+                setTimeout(sendRequest, 500);
+                return;
+            }
+
+            finish(error);
+        }
+
+        function sendRequest() {
+            if (completed) return;
+
+            attempt++;
+
+            var xhr = new XMLHttpRequest();
+
+            xhr.open("POST", API_BASE + "adv_search_movies", true);
+            xhr.withCredentials = true;
+            xhr.timeout = 3000;
+            xhr.setRequestHeader("Content-Type", "application/json");
+            xhr.setRequestHeader("Accept", "application/json");
+
+            xhr.onload = function () {
+                if (xhr.status < 200 || xhr.status >= 300) {
+                    retryOrFinish(
+                        new Error("HTTP " + xhr.status),
+                        xhr.status
+                    );
+                    return;
+                }
+
+                var response = null;
+
+                try {
+                    response = JSON.parse(xhr.responseText);
+                } catch (e) { }
+
+                if (!response || response.status !== true ||
+                    !response.result || !response.result.items) {
+                    finish(new Error("ساختار پاسخ API معتبر نیست."));
+                    return;
+                }
+
+                console.log("[DigiMoviez Pagination] Response:", {
+                    requestedPage: bodyData.paged,
+                    count: response.result.items.length,
+                    firstIds: response.result.items.slice(0, 5).map(function (item) {
+                        return item.id;
+                    }),
+                    resultKeys: Object.keys(response.result),
+                    attempts: attempt
+                });
+
+                finish(null, response.result.items);
+            };
+
+            xhr.onerror = function () {
+                retryOrFinish(
+                    new Error("ارتباط با API برقرار نشد.")
+                );
+            };
+
+            xhr.ontimeout = function () {
+                retryOrFinish(
+                    new Error("مهلت دریافت اطلاعات تمام شد.")
+                );
+            };
+
+            xhr.send(JSON.stringify(bodyData));
+        }
+
+        sendRequest();
     }
 
-        function getMovieDetail(sessionId, movieId, callback) {
-        var xhr = new XMLHttpRequest();
-
+    function getMovieDetail(sessionId, movieId, callback) {
         var url = SESSION_BASE + "movie?post_id=" +
             encodeURIComponent(movieId);
 
-        xhr.open("GET", url, true);
-        xhr.withCredentials = true;
-        xhr.timeout = 3000;
+        var maxAttempts = 5;
+        var attempt = 0;
+        var completed = false;
 
-        xhr.setRequestHeader("X-Session-ID", sessionId);
-        xhr.setRequestHeader("Accept", "application/json");
+        function finish(error, detail) {
+            if (completed) return;
+            completed = true;
+            callback(error, detail);
+        }
 
-        xhr.onload = function () {
-            var response = null;
+        function retryOrFinish(error, status) {
+            error.status = status || 0;
 
-            try {
-                response = JSON.parse(xhr.responseText);
-            } catch (e) {}
+            var retryable = !status ||
+                status === 429 ||
+                status >= 500;
 
-            if (xhr.status < 200 || xhr.status >= 300) {
-                callback(new Error(
-                    response && response.error
-                        ? response.error
-                        : "HTTP " + xhr.status
-                ));
+            if (retryable && attempt < maxAttempts) {
+                console.warn(
+                    "[DigiMoviez Movie Detail] Retry:",
+                    attempt,
+                    "/",
+                    maxAttempts,
+                    error.message
+                );
+
+                setTimeout(sendRequest, 500);
                 return;
             }
 
-            if (!response || response.success !== true ||
-                !response.detail || response.detail.status !== true) {
-                callback(new Error(
-                    response && response.error
-                        ? response.error
-                        : "اطلاعات فیلم معتبر نیست."
-                ));
-                return;
-            }
+            finish(error);
+        }
 
-            response.detail.qualities = response.qualities || [];
-            callback(null, response.detail);
-        };
+        function sendRequest() {
+            if (completed) return;
 
-        xhr.onerror = function () {
-            callback(new Error("ارتباط با سرویس جزئیات فیلم برقرار نشد."));
-        };
+            attempt++;
 
-        xhr.ontimeout = function () {
-            callback(new Error("مهلت دریافت جزئیات فیلم تمام شد."));
-        };
+            var xhr = new XMLHttpRequest();
 
-        xhr.send();
+            xhr.open("GET", url, true);
+            xhr.withCredentials = true;
+            xhr.timeout = 3000;
+
+            xhr.setRequestHeader("X-Session-ID", sessionId);
+            xhr.setRequestHeader("Accept", "application/json");
+
+            xhr.onload = function () {
+                var response = null;
+
+                try {
+                    response = JSON.parse(xhr.responseText);
+                } catch (e) { }
+
+                if (xhr.status < 200 || xhr.status >= 300) {
+                    retryOrFinish(
+                        new Error(
+                            response && response.error
+                                ? response.error
+                                : "HTTP " + xhr.status
+                        ),
+                        xhr.status
+                    );
+                    return;
+                }
+
+                if (!response || response.success !== true ||
+                    !response.detail || response.detail.status !== true) {
+                    finish(new Error(
+                        response && response.error
+                            ? response.error
+                            : "اطلاعات فیلم معتبر نیست."
+                    ));
+                    return;
+                }
+
+                response.detail.qualities = response.qualities || [];
+
+                console.log("[DigiMoviez Movie Detail] Success:", {
+                    movieId: movieId,
+                    attempts: attempt
+                });
+
+                finish(null, response.detail);
+            };
+
+            xhr.onerror = function () {
+                retryOrFinish(
+                    new Error("ارتباط با سرویس جزئیات فیلم برقرار نشد.")
+                );
+            };
+
+            xhr.ontimeout = function () {
+                retryOrFinish(
+                    new Error("مهلت دریافت جزئیات فیلم تمام شد.")
+                );
+            };
+
+            xhr.send();
+        }
+
+        sendRequest();
     }
 
     function getTrailerStreamUrl(sessionId, movieId, callback) {
@@ -184,7 +291,7 @@
 
             try {
                 response = JSON.parse(xhr.responseText);
-            } catch (e) {}
+            } catch (e) { }
 
             if (xhr.status < 200 || xhr.status >= 300 ||
                 !response || response.success !== true ||
@@ -227,7 +334,7 @@
 
             try {
                 response = JSON.parse(xhr.responseText);
-            } catch (e) {}
+            } catch (e) { }
 
             if (xhr.status < 200 || xhr.status >= 300) {
                 var requestError = new Error(
@@ -302,57 +409,57 @@
     }
 
     function getHomePage(page, callback) {
-    request(null, function (error, items) {
-        if (error) {
-            callback(error);
-            return;
-        }
+        request(null, function (error, items) {
+            if (error) {
+                callback(error);
+                return;
+            }
 
-        var movies = [];
-        var series = [];
-        var anime = [];
+            var movies = [];
+            var series = [];
+            var anime = [];
 
-        for (var i = 0; i < items.length; i++) {
-            var item = items[i];
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
 
-            if (getType(item) === "serie") {
-                series.push(item);
-            } else {
-                movies.push(item);
+                if (getType(item) === "serie") {
+                    series.push(item);
+                } else {
+                    movies.push(item);
 
-                if (isAnime(item)) {
-                    anime.push(item);
+                    if (isAnime(item)) {
+                        anime.push(item);
+                    }
                 }
             }
-        }
 
-        var top = movies.slice(0);
+            var top = movies.slice(0);
 
-        top.sort(function (a, b) {
-            return getRating(b) - getRating(a);
+            top.sort(function (a, b) {
+                return getRating(b) - getRating(a);
+            });
+
+            callback(null, {
+                movies: movies,
+                series: series,
+                top: top,
+                anime: anime
+            }, items.length);
+        }, page);
+    }
+
+    function getHome(callback) {
+        getHomePage(1, function (error, lists, itemCount) {
+            if (error) {
+                callback(error);
+                return;
+            }
+
+            lists.top = lists.top.slice(0, 50);
+
+            callback(null, lists, itemCount);
         });
-
-        callback(null, {
-            movies: movies,
-            series: series,
-            top: top,
-            anime: anime
-        }, items.length);
-    }, page);
-}
-
-function getHome(callback) {
-    getHomePage(1, function (error, lists, itemCount) {
-        if (error) {
-            callback(error);
-            return;
-        }
-
-        lists.top = lists.top.slice(0, 50);
-
-        callback(null, lists, itemCount);
-    });
-}
+    }
 
     function search(query, callback) {
         request({ search: query }, function (error, items) {

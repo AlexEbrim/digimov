@@ -59,7 +59,7 @@ var workerJobId = 0;
     var moreLoading = false;
     var moreRequestId = 0;
     var selectedMoreIndex = 0;
-     var playerCaptions = [];
+    var playerCaptions = [];
     var playerSubtitleData = [];
     var selectedSubtitleIndex = -1;
     var subtitleMenuOpen = false;
@@ -659,52 +659,52 @@ var workerJobId = 0;
     }
 
 
-function loadRecentMedia() {
-    try {
-        var raw = localStorage.getItem(recentStorageKey);
-        var items = raw ? JSON.parse(raw) : [];
+    function loadRecentMedia() {
+        try {
+            var raw = localStorage.getItem(recentStorageKey);
+            var items = raw ? JSON.parse(raw) : [];
 
-        if (Object.prototype.toString.call(items) !== "[object Array]") {
+            if (Object.prototype.toString.call(items) !== "[object Array]") {
+                return [];
+            }
+
+            var changed = false;
+
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+
+                if (!item || typeof item !== "object") continue;
+
+                var image = getImage(item.image);
+                var cover = getImage(item.cover);
+                var backdrop = getImage(item.backdrop);
+
+                if (item.image !== image) {
+                    item.image = image;
+                    changed = true;
+                }
+
+                if (item.cover !== cover) {
+                    item.cover = cover;
+                    changed = true;
+                }
+
+                if (item.backdrop !== backdrop) {
+                    item.backdrop = backdrop;
+                    changed = true;
+                }
+            }
+
+            if (changed) {
+                saveRecentMedia(items);
+            }
+
+            return items.slice(0, 10);
+        } catch (e) {
+            console.log("[Bisnor TV] Recent history error: " + e.message);
             return [];
         }
-
-        var changed = false;
-
-        for (var i = 0; i < items.length; i++) {
-            var item = items[i];
-
-            if (!item || typeof item !== "object") continue;
-
-            var image = getImage(item.image);
-            var cover = getImage(item.cover);
-            var backdrop = getImage(item.backdrop);
-
-            if (item.image !== image) {
-                item.image = image;
-                changed = true;
-            }
-
-            if (item.cover !== cover) {
-                item.cover = cover;
-                changed = true;
-            }
-
-            if (item.backdrop !== backdrop) {
-                item.backdrop = backdrop;
-                changed = true;
-            }
-        }
-
-        if (changed) {
-            saveRecentMedia(items);
-        }
-
-        return items.slice(0, 10);
-    } catch (e) {
-        console.log("[Bisnor TV] Recent history error: " + e.message);
-        return [];
     }
-}
 
 
     function saveRecentMedia(items) {
@@ -1064,82 +1064,82 @@ function loadRecentMedia() {
     }
 
     function showMoreLoadingCard() {
-    if (!moreOpen) return;
+        if (!moreOpen) return;
 
-    var existing = document.getElementById("more-loading-card");
+        var existing = document.getElementById("more-loading-card");
 
-    if (existing) return;
+        if (existing) return;
 
-    var card = document.createElement("div");
+        var card = document.createElement("div");
 
-    card.id = "more-loading-card";
-    card.className = "card more-loading-card";
-    card.setAttribute("aria-hidden", "true");
+        card.id = "more-loading-card";
+        card.className = "card more-loading-card";
+        card.setAttribute("aria-hidden", "true");
 
-    moreResultsContainer.appendChild(card);
-}
-
-function hideMoreLoadingCard() {
-    var card = document.getElementById("more-loading-card");
-
-    if (card && card.parentNode) {
-        card.parentNode.removeChild(card);
-    }
-}
-
-   function loadMorePage() {
-    if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
-        return;
+        moreResultsContainer.appendChild(card);
     }
 
-    moreLoading = true;
-    updateMoreStatus();
-    showMoreLoadingCard();
+    function hideMoreLoadingCard() {
+        var card = document.getElementById("more-loading-card");
 
-    var requestedPage = morePage + 1;
-    var requestId = moreRequestId;
-    var config = ROWS[moreRowIndex];
+        if (card && card.parentNode) {
+            card.parentNode.removeChild(card);
+        }
+    }
 
-    DigiMoviezAPI.getHomePage(requestedPage, function (error, lists, itemCount) {
-        if (!moreOpen || requestId !== moreRequestId) return;
-
-        if (error) {
-            moreLoading = false;
-            moreHasMore = true;
-
-            hideMoreLoadingCard();
-
-            moreStatus.textContent = "دریافت صفحه بعد ناموفق بود؛ برای تلاش مجدد پایین بروید.";
-            console.log("[DigiMoviez More] " + error.message);
-
-            updateMoreSelection();
+    function loadMorePage() {
+        if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
             return;
         }
 
-        morePage = requestedPage;
-        moreHasMore = itemCount >= 20;
+        moreLoading = true;
+        updateMoreStatus();
+        showMoreLoadingCard();
 
-        var rawItems = lists[config.key] || [];
+        var requestedPage = morePage + 1;
+        var requestId = moreRequestId;
+        var config = ROWS[moreRowIndex];
 
-        normalizeListAsync(rawItems, config.type, function (normalizedItems) {
+        DigiMoviezAPI.getHomePage(requestedPage, function (error, lists, itemCount) {
             if (!moreOpen || requestId !== moreRequestId) return;
 
-            moreLoading = false;
-            hideMoreLoadingCard();
+            if (error) {
+                moreLoading = false;
+                moreHasMore = true;
 
-            for (var i = 0; i < normalizedItems.length; i++) {
-                moreItems.push(normalizedItems[i]);
-            }
+                hideMoreLoadingCard();
 
-            if (!normalizedItems.length && moreHasMore) {
-                loadMorePage();
+                moreStatus.textContent = "دریافت صفحه بعد ناموفق بود؛ برای تلاش مجدد پایین بروید.";
+                console.log("[DigiMoviez More] " + error.message);
+
+                updateMoreSelection();
                 return;
             }
 
-            renderMoreBatch();
+            morePage = requestedPage;
+            moreHasMore = itemCount >= 20;
+
+            var rawItems = lists[config.key] || [];
+
+            normalizeListAsync(rawItems, config.type, function (normalizedItems) {
+                if (!moreOpen || requestId !== moreRequestId) return;
+
+                moreLoading = false;
+                hideMoreLoadingCard();
+
+                for (var i = 0; i < normalizedItems.length; i++) {
+                    moreItems.push(normalizedItems[i]);
+                }
+
+                if (!normalizedItems.length && moreHasMore) {
+                    loadMorePage();
+                    return;
+                }
+
+                renderMoreBatch();
+            });
         });
-    });
-}
+    }
 
     function handleMoreScroll() {
         if (!moreOpen || moreLoading) return;
@@ -1210,147 +1210,147 @@ function hideMoreLoadingCard() {
     }
 
     function updateMoreSelection() {
-    var cards = moreResultsContainer.querySelectorAll(".card[data-index]");
-    var selectedCard = null;
+        var cards = moreResultsContainer.querySelectorAll(".card[data-index]");
+        var selectedCard = null;
 
-    for (var i = 0; i < cards.length; i++) {
-        var cardIndex = Number(cards[i].getAttribute("data-index"));
-        var isSelected = cardIndex === selectedMoreIndex;
+        for (var i = 0; i < cards.length; i++) {
+            var cardIndex = Number(cards[i].getAttribute("data-index"));
+            var isSelected = cardIndex === selectedMoreIndex;
 
-        cards[i].classList.toggle("active", isSelected);
+            cards[i].classList.toggle("active", isSelected);
 
-        if (isSelected) {
-            selectedCard = cards[i];
-        }
-    }
-
-    if (selectedCard) {
-        var screenRect = moreScreen.getBoundingClientRect();
-        var cardRect = selectedCard.getBoundingClientRect();
-
-        if (cardRect.bottom > screenRect.bottom - 65) {
-            moreScreen.scrollTop +=
-                cardRect.bottom - (screenRect.bottom - 65);
-        } else if (cardRect.top < screenRect.top + 25) {
-            moreScreen.scrollTop -=
-                screenRect.top + 25 - cardRect.top;
-        }
-    }
-
-    if (
-        selectedMoreIndex >= moreRendered - 5 &&
-        moreRendered < moreItems.length
-    ) {
-        renderMoreBatch();
-    } else if (
-        selectedMoreIndex >= moreRendered - 3 &&
-        moreRendered === moreItems.length &&
-        moreHasMore
-    ) {
-        loadMorePage();
-    }
-}
-
-    function moveMoreSelection(direction) {
-    var cards = moreResultsContainer.querySelectorAll(".card[data-index]");
-    var currentCard = null;
-
-    for (var i = 0; i < cards.length; i++) {
-        if (Number(cards[i].getAttribute("data-index")) === selectedMoreIndex) {
-            currentCard = cards[i];
-            break;
-        }
-    }
-
-    if (!currentCard) {
-        console.log("[DigiMoviez More] Selected card not found:", selectedMoreIndex);
-        return false;
-    }
-
-    var currentRect = currentCard.getBoundingClientRect();
-    var currentX = currentRect.left + currentRect.width / 2;
-    var currentY = currentRect.top + currentRect.height / 2;
-
-    var bestIndex = -1;
-    var bestScore = Infinity;
-
-    for (var i = 0; i < cards.length; i++) {
-        var cardIndex = Number(cards[i].getAttribute("data-index"));
-
-        if (cardIndex === selectedMoreIndex) continue;
-
-        var rect = cards[i].getBoundingClientRect();
-        var x = rect.left + rect.width / 2;
-        var y = rect.top + rect.height / 2;
-
-        var dx = x - currentX;
-        var dy = y - currentY;
-
-        var primary;
-        var secondary;
-
-        if (direction === "left") {
-            if (dx >= -5) continue;
-            primary = Math.abs(dx);
-            secondary = Math.abs(dy);
-        } else if (direction === "right") {
-            if (dx <= 5) continue;
-            primary = Math.abs(dx);
-            secondary = Math.abs(dy);
-        } else if (direction === "up") {
-            if (dy >= -5) continue;
-            primary = Math.abs(dy);
-            secondary = Math.abs(dx);
-        } else {
-            if (dy <= 5) continue;
-            primary = Math.abs(dy);
-            secondary = Math.abs(dx);
-        }
-
-        var score = primary + secondary * 2;
-
-        if (score < bestScore) {
-            bestScore = score;
-            bestIndex = cardIndex;
-        }
-    }
-
-    if (bestIndex === -1) {
-        if (direction === "down") {
-            if (moreRendered < moreItems.length) {
-                renderMoreBatch();
-            } else if (moreHasMore) {
-                loadMorePage();
+            if (isSelected) {
+                selectedCard = cards[i];
             }
         }
 
-        return false;
+        if (selectedCard) {
+            var screenRect = moreScreen.getBoundingClientRect();
+            var cardRect = selectedCard.getBoundingClientRect();
+
+            if (cardRect.bottom > screenRect.bottom - 65) {
+                moreScreen.scrollTop +=
+                    cardRect.bottom - (screenRect.bottom - 65);
+            } else if (cardRect.top < screenRect.top + 25) {
+                moreScreen.scrollTop -=
+                    screenRect.top + 25 - cardRect.top;
+            }
+        }
+
+        if (
+            selectedMoreIndex >= moreRendered - 5 &&
+            moreRendered < moreItems.length
+        ) {
+            renderMoreBatch();
+        } else if (
+            selectedMoreIndex >= moreRendered - 3 &&
+            moreRendered === moreItems.length &&
+            moreHasMore
+        ) {
+            loadMorePage();
+        }
     }
 
-    selectedMoreIndex = bestIndex;
-    updateMoreSelection();
+    function moveMoreSelection(direction) {
+        var cards = moreResultsContainer.querySelectorAll(".card[data-index]");
+        var currentCard = null;
 
-    return true;
-}
+        for (var i = 0; i < cards.length; i++) {
+            if (Number(cards[i].getAttribute("data-index")) === selectedMoreIndex) {
+                currentCard = cards[i];
+                break;
+            }
+        }
 
-function openMoreResult(index) {
-    var media = moreItems[index];
+        if (!currentCard) {
+            console.log("[DigiMoviez More] Selected card not found:", selectedMoreIndex);
+            return false;
+        }
 
-    if (!media) return;
+        var currentRect = currentCard.getBoundingClientRect();
+        var currentX = currentRect.left + currentRect.width / 2;
+        var currentY = currentRect.top + currentRect.height / 2;
 
-    selectedMoreIndex = index;
+        var bestIndex = -1;
+        var bestScore = Infinity;
 
-    returnToMore = true;
-    moreOpen = false;
-    moreRequestId++;
-    moreLoading = false;
+        for (var i = 0; i < cards.length; i++) {
+            var cardIndex = Number(cards[i].getAttribute("data-index"));
 
-    hideMoreLoadingCard();
+            if (cardIndex === selectedMoreIndex) continue;
 
-    moreScreen.style.display = "none";
+            var rect = cards[i].getBoundingClientRect();
+            var x = rect.left + rect.width / 2;
+            var y = rect.top + rect.height / 2;
 
-    openDetails(media, false);
-}
+            var dx = x - currentX;
+            var dy = y - currentY;
+
+            var primary;
+            var secondary;
+
+            if (direction === "left") {
+                if (dx >= -5) continue;
+                primary = Math.abs(dx);
+                secondary = Math.abs(dy);
+            } else if (direction === "right") {
+                if (dx <= 5) continue;
+                primary = Math.abs(dx);
+                secondary = Math.abs(dy);
+            } else if (direction === "up") {
+                if (dy >= -5) continue;
+                primary = Math.abs(dy);
+                secondary = Math.abs(dx);
+            } else {
+                if (dy <= 5) continue;
+                primary = Math.abs(dy);
+                secondary = Math.abs(dx);
+            }
+
+            var score = primary + secondary * 2;
+
+            if (score < bestScore) {
+                bestScore = score;
+                bestIndex = cardIndex;
+            }
+        }
+
+        if (bestIndex === -1) {
+            if (direction === "down") {
+                if (moreRendered < moreItems.length) {
+                    renderMoreBatch();
+                } else if (moreHasMore) {
+                    loadMorePage();
+                }
+            }
+
+            return false;
+        }
+
+        selectedMoreIndex = bestIndex;
+        updateMoreSelection();
+
+        return true;
+    }
+
+    function openMoreResult(index) {
+        var media = moreItems[index];
+
+        if (!media) return;
+
+        selectedMoreIndex = index;
+
+        returnToMore = true;
+        moreOpen = false;
+        moreRequestId++;
+        moreLoading = false;
+
+        hideMoreLoadingCard();
+
+        moreScreen.style.display = "none";
+
+        openDetails(media, false);
+    }
 
     function closeMoreRow() {
         moreOpen = false;
@@ -1374,73 +1374,73 @@ function openMoreResult(index) {
 
     moreScreen.addEventListener("scroll", handleMoreScroll);
 
-    
-function loadDigiMoviezHome() {
-    dataByRow.recent = loadRecentMedia();
 
-    status.textContent = "در حال دریافت فیلم‌ها و سریال‌ها...";
+    function loadDigiMoviezHome() {
+        dataByRow.recent = loadRecentMedia();
 
-    DigiMoviezAPI.getHome(function (error, lists, itemCount) {
-        if (error) {
-            status.textContent = "دریافت اطلاعات از DigiMoviez ناموفق بود.";
-            console.log("[DigiMoviez] " + error.message);
-            updateStatus();
-            return;
-        }
+        status.textContent = "در حال دریافت فیلم‌ها و سریال‌ها...";
 
-        homePageItemCount = itemCount || 0;
+        DigiMoviezAPI.getHome(function (error, lists, itemCount) {
+            if (error) {
+                status.textContent = "دریافت اطلاعات از DigiMoviez ناموفق بود.";
+                console.log("[DigiMoviez] " + error.message);
+                updateStatus();
+                return;
+            }
 
-        var pending = 4;
-        var heroShown = false;
+            homePageItemCount = itemCount || 0;
 
-        function finishRow(key, raw, type) {
-            normalizeListAsync(raw, type, function (list) {
-                dataByRow[key] = list;
+            var pending = 4;
+            var heroShown = false;
 
-                if (key === "movies" && !heroShown && list.length) {
-                    heroShown = true;
+            function finishRow(key, raw, type) {
+                normalizeListAsync(raw, type, function (list) {
+                    dataByRow[key] = list;
 
-                    var randomIndex = Math.floor(
-                        Math.random() * list.length
-                    );
+                    if (key === "movies" && !heroShown && list.length) {
+                        heroShown = true;
 
-                    showBanner(list[randomIndex], false);
-                }
+                        var randomIndex = Math.floor(
+                            Math.random() * list.length
+                        );
 
-                pending--;
-
-                if (pending !== 0) return;
-
-                var rowIndex = 0;
-
-                function renderNext() {
-                    if (rowIndex >= ROWS.length) {
-                        selectedRow = dataByRow.recent.length ? 0 : 1;
-                        selected = 0;
-                        heroSelected = true;
-
-                        updateSelection();
-                        updateStatus();
-                        return;
+                        showBanner(list[randomIndex], false);
                     }
 
-                    var currentIndex = rowIndex++;
+                    pending--;
 
-                    renderRow(currentIndex, renderNext);
-                }
+                    if (pending !== 0) return;
 
-                if (pending === 0 && rowIndex === 0) {
-                    renderNext();
-                }
-            });
-        }
+                    var rowIndex = 0;
 
-        finishRow("movies", lists.movies, "movie");
-        finishRow("series", lists.series, "serie");
-        finishRow("top", lists.top, "movie");
-        finishRow("anime", lists.anime, "movie");
-    });
-}
+                    function renderNext() {
+                        if (rowIndex >= ROWS.length) {
+                            selectedRow = dataByRow.recent.length ? 0 : 1;
+                            selected = 0;
+                            heroSelected = true;
+
+                            updateSelection();
+                            updateStatus();
+                            return;
+                        }
+
+                        var currentIndex = rowIndex++;
+
+                        renderRow(currentIndex, renderNext);
+                    }
+
+                    if (pending === 0 && rowIndex === 0) {
+                        renderNext();
+                    }
+                });
+            }
+
+            finishRow("movies", lists.movies, "movie");
+            finishRow("series", lists.series, "serie");
+            finishRow("top", lists.top, "movie");
+            finishRow("anime", lists.anime, "movie");
+        });
+    }
 
 
     function openSearch() {
@@ -1772,7 +1772,7 @@ function loadDigiMoviezHome() {
         }
     }
 
-        function getSubtitleDisplayName(caption) {
+    function getSubtitleDisplayName(caption) {
         var label = String(caption.label || "").toUpperCase();
 
         if (label === "PER" || label === "FA" || label === "FAR") {
@@ -1787,7 +1787,7 @@ function loadDigiMoviezHome() {
     }
 
     function updateSubtitleButton() {
-        
+
     }
 
     function renderSubtitleMenu() {
@@ -2093,120 +2093,120 @@ function loadDigiMoviezHome() {
     }
 
     function loadPlayerCaptions() {
-    if (!playerCaptions.length || !digiMoviezSessionId) {
-        updateSubtitleButton();
-        return;
-    }
+        if (!playerCaptions.length || !digiMoviezSessionId) {
+            updateSubtitleButton();
+            return;
+        }
 
-    var requestId = subtitleRequestId;
-    playerSubtitleData = new Array(playerCaptions.length);
+        var requestId = subtitleRequestId;
+        playerSubtitleData = new Array(playerCaptions.length);
 
-    for (var i = 0; i < playerCaptions.length; i++) {
-        (function (index) {
-            var caption = playerCaptions[index];
+        for (var i = 0; i < playerCaptions.length; i++) {
+            (function (index) {
+                var caption = playerCaptions[index];
 
-            if (!caption || !caption.file) return;
+                if (!caption || !caption.file) return;
 
-            var xhr = new XMLHttpRequest();
+                var xhr = new XMLHttpRequest();
 
-            var url =
-                "http://138.124.53.174/digimoviez-session/subtitle" +
-                "?url=" + encodeURIComponent(caption.file);
+                var url =
+                    "http://138.124.53.174/digimoviez-session/subtitle" +
+                    "?url=" + encodeURIComponent(caption.file);
 
-            xhr.open("GET", url, true);
-            xhr.setRequestHeader(
-                "X-Session-ID",
-                digiMoviezSessionId
-            );
+                xhr.open("GET", url, true);
+                xhr.setRequestHeader(
+                    "X-Session-ID",
+                    digiMoviezSessionId
+                );
 
-            xhr.timeout = 25000;
+                xhr.timeout = 25000;
 
-            xhr.onload = function () {
-                if (
-                    requestId !== subtitleRequestId ||
-                    !playerOpen
-                ) {
-                    return;
-                }
+                xhr.onload = function () {
+                    if (
+                        requestId !== subtitleRequestId ||
+                        !playerOpen
+                    ) {
+                        return;
+                    }
 
-                if (xhr.status < 200 || xhr.status >= 300) {
-                    console.log(
-                        "[Bisnor Subtitle] Load failed:",
-                        caption.file,
-                        xhr.status
+                    if (xhr.status < 200 || xhr.status >= 300) {
+                        console.log(
+                            "[Bisnor Subtitle] Load failed:",
+                            caption.file,
+                            xhr.status
+                        );
+                        return;
+                    }
+
+                    var vtt = xhr.responseText || "";
+
+                    if (
+                        vtt.replace(/^\uFEFF/, "").indexOf("WEBVTT") !== 0
+                    ) {
+                        console.log(
+                            "[Bisnor Subtitle] Invalid VTT:",
+                            caption.file
+                        );
+                        return;
+                    }
+
+                    playerSubtitleData[index] = {
+                        caption: caption,
+                        cues: parseWebVtt(vtt),
+                        trackElement: null,
+                        blobUrl: null,
+                        activeCueIndex: -2
+                    };
+
+                    if (!subtitleOverlayTimer) {
+                        subtitleOverlayTimer = setInterval(
+                            function () {
+                                if (!playerOpen) return;
+
+                                if (
+                                    playerEngine !== "avplay" &&
+                                    playerEngine !== "html5" &&
+                                    playerEngine !== "hls"
+                                ) {
+                                    return;
+                                }
+
+                                updateSubtitleOverlay(
+                                    getPlayerCurrentTime() / 1000
+                                );
+                            },
+                            200
+                        );
+                    }
+
+                    updateSubtitleOverlay(
+                        getPlayerCurrentTime() / 1000
                     );
-                    return;
-                }
 
-                var vtt = xhr.responseText || "";
-
-                if (
-                    vtt.replace(/^\uFEFF/, "").indexOf("WEBVTT") !== 0
-                ) {
-                    console.log(
-                        "[Bisnor Subtitle] Invalid VTT:",
-                        caption.file
-                    );
-                    return;
-                }
-
-                playerSubtitleData[index] = {
-                    caption: caption,
-                    cues: parseWebVtt(vtt),
-                    trackElement: null,
-                    blobUrl: null,
-                    activeCueIndex: -2
+                    updateSubtitleButton();
                 };
 
-                if (!subtitleOverlayTimer) {
-                    subtitleOverlayTimer = setInterval(
-                        function () {
-                            if (!playerOpen) return;
-
-                            if (
-                                playerEngine !== "avplay" &&
-                                playerEngine !== "html5" &&
-                                playerEngine !== "hls"
-                            ) {
-                                return;
-                            }
-
-                            updateSubtitleOverlay(
-                                getPlayerCurrentTime() / 1000
-                            );
-                        },
-                        200
+                xhr.onerror = function () {
+                    console.log(
+                        "[Bisnor Subtitle] Network error:",
+                        caption.file
                     );
-                }
+                };
 
-                updateSubtitleOverlay(
-                    getPlayerCurrentTime() / 1000
-                );
+                xhr.ontimeout = function () {
+                    console.log(
+                        "[Bisnor Subtitle] Request timeout:",
+                        caption.file
+                    );
+                };
 
-                updateSubtitleButton();
-            };
+                xhr.send();
 
-            xhr.onerror = function () {
-                console.log(
-                    "[Bisnor Subtitle] Network error:",
-                    caption.file
-                );
-            };
+            })(i);
+        }
 
-            xhr.ontimeout = function () {
-                console.log(
-                    "[Bisnor Subtitle] Request timeout:",
-                    caption.file
-                );
-            };
-
-            xhr.send();
-
-        })(i);
+        updateSubtitleButton();
     }
-
-    updateSubtitleButton();
-}
 
     function startBrowserPlayback(url, startPosition, mode) {
         var video = getActiveVideo();
@@ -3532,11 +3532,11 @@ function loadDigiMoviezHome() {
     function openDetails(media, loadTrailer) {
         media = media || currentMedia();
         console.log("[SEARCH DETAIL DEBUG]", {
-    id: media.id,
-    type: media.type,
-    title: media.title,
-    media: media
-});
+            id: media.id,
+            type: media.type,
+            title: media.title,
+            media: media
+        });
         if (!media) return;
 
         activeMedia = media;
@@ -3852,119 +3852,119 @@ function loadDigiMoviezHome() {
     }
 
 
-    
-function handlePlayerRemote(event) {
-    if (!playerOpen) return;
 
-    var key = event.key || "";
-    var code = event.keyCode || event.which || 0;
+    function handlePlayerRemote(event) {
+        if (!playerOpen) return;
 
-    var isLeft = key === "ArrowLeft" || code === 37;
-    var isRight = key === "ArrowRight" || code === 39;
-    var isUp = key === "ArrowUp" || code === 38;
-    var isDown = key === "ArrowDown" || code === 40;
+        var key = event.key || "";
+        var code = event.keyCode || event.which || 0;
 
-    var isOK =
-        key === "Enter" ||
-        key === "Accept" ||
-        key === "Select" ||
-        code === 13 ||
-        code === 23;
+        var isLeft = key === "ArrowLeft" || code === 37;
+        var isRight = key === "ArrowRight" || code === 39;
+        var isUp = key === "ArrowUp" || code === 38;
+        var isDown = key === "ArrowDown" || code === 40;
 
-    var isBack =
-        key === "Escape" ||
-        key === "Back" ||
-        key === "Backspace" ||
-        code === 10009 ||
-        code === 461 ||
-        code === 27 ||
-        code === 8;
+        var isOK =
+            key === "Enter" ||
+            key === "Accept" ||
+            key === "Select" ||
+            code === 13 ||
+            code === 23;
 
-    if (subtitleMenuOpen) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+        var isBack =
+            key === "Escape" ||
+            key === "Back" ||
+            key === "Backspace" ||
+            code === 10009 ||
+            code === 461 ||
+            code === 27 ||
+            code === 8;
 
-        if (isLeft) {
-            cycleSubtitleTrack(1);
+        if (subtitleMenuOpen) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            if (isLeft) {
+                cycleSubtitleTrack(1);
+                return;
+            }
+
+            if (isRight) {
+                cycleSubtitleTrack(-1);
+                return;
+            }
+
+            if (isOK || isBack || isUp || isDown) {
+                closeSubtitleMenu();
+                return;
+            }
+
             return;
         }
 
-        if (isRight) {
-            cycleSubtitleTrack(-1);
-            return;
-        }
+        if (isUp) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
 
-        if (isOK || isBack || isUp || isDown) {
-            closeSubtitleMenu();
-            return;
-        }
+            var footer = document.querySelector(".player-footer");
+            var seekbarVisible =
+                footer && !footer.classList.contains("hidden");
 
-        return;
-    }
+            if (!seekbarVisible) {
+                showPlayerFooter();
+                return;
+            }
 
-    if (isUp) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+            if (playerCaptions.length) {
+                openSubtitleMenu();
+                return;
+            }
 
-        var footer = document.querySelector(".player-footer");
-        var seekbarVisible =
-            footer && !footer.classList.contains("hidden");
-
-        if (!seekbarVisible) {
             showPlayerFooter();
             return;
         }
 
-        if (playerCaptions.length) {
-            openSubtitleMenu();
+        if (isBack) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            closePlayer();
             return;
         }
 
-        showPlayerFooter();
-        return;
-    }
-
-    if (isBack) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        closePlayer();
-        return;
-    }
-
-    if (isDown) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        showPlayerFooter();
-        return;
-    }
-
-    if (isOK) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-
-        if (playerPlaying) {
-            pausePlayer();
-        } else if (playerPaused) {
-            resumePlayer();
+        if (isDown) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            showPlayerFooter();
+            return;
         }
 
-        return;
-    }
+        if (isOK) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
 
-    if (isLeft || isRight) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
+            if (playerPlaying) {
+                pausePlayer();
+            } else if (playerPaused) {
+                resumePlayer();
+            }
 
-        if (playerPlaying) {
-            startSeekHold(isRight);
+            return;
         }
 
-        return;
-    }
+        if (isLeft || isRight) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
 
-    event.preventDefault();
-    event.stopImmediatePropagation();
-}
+            if (playerPlaying) {
+                startSeekHold(isRight);
+            }
+
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }
 
 
 

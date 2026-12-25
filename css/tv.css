@@ -1843,7 +1843,6 @@ button {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 10px;
 }
 
 .subtitle-option {
@@ -1852,6 +1851,7 @@ button {
     border-radius: 7px;
     color: #fff;
     font-size: 17px;
+    margin-left: 10px;
 }
 
 .subtitle-option.active {
