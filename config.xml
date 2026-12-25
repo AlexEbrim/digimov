@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget id="http://bisnor.app/tizen/BisnorCinema" version="5.5.0" viewmodes="fullscreen" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">
+    <access origin="*" subdomains="true"/>
+    <access origin="http://192.168.100.254:8787"/>
+    <icon src="assets/logo.png"/>
+    <name>دیجی سینما</name>
+    <tizen:app-control>
+        <tizen:src name="index.html"/>
+        <tizen:operation name="http://tizen.org/appcontrol/operation/default"/>
+    </tizen:app-control>
+    <tizen:application id="ddd00bisnr.DigiCinema" package="ddd00bisnr" required_version="3.0"/>
+    <tizen:content src="index.html"/>
+    <tizen:metadata key="http://samsung.com/tv/metadata/use.preview" value="false"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.audio"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.display"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <tizen:privilege name="http://tizen.org/privilege/application.launch"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/avplay"/>
+    <tizen:profile name="tv"/>
+    <tizen:setting pointing-device-support="enable" screen-orientation="landscape" context-menu="enable" background-support="disable" encryption="disable" install-location="auto"/>
+</widget>

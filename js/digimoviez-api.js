@@ -1,0 +1,175 @@
+
+(function () {
+    "use strict";
+
+    var API_BASE = "http://138.124.53.174/digimoviez-api/";
+
+    function request(body, callback) {
+        var xhr = new XMLHttpRequest();
+
+        xhr.open("POST", API_BASE + "adv_search_movies", true);
+        xhr.withCredentials = true;
+        xhr.timeout = 25000;
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.setRequestHeader("Accept", "application/json");
+
+        xhr.onload = function () {
+            var response = null;
+
+            try {
+                response = JSON.parse(xhr.responseText);
+            } catch (e) {}
+
+            if (xhr.status < 200 || xhr.status >= 300) {
+                callback(new Error("HTTP " + xhr.status));
+                return;
+            }
+
+            if (!response || response.status !== true ||
+                !response.result || !response.result.items) {
+                callback(new Error("ساختار پاسخ API معتبر نیست."));
+                return;
+            }
+
+            callback(null, response.result.items);
+        };
+
+        xhr.onerror = function () {
+            callback(new Error("ارتباط با API برقرار نشد."));
+        };
+
+        xhr.ontimeout = function () {
+            callback(new Error("مهلت دریافت اطلاعات تمام شد."));
+        };
+
+        var bodyData = {
+            adv_s: "",
+            adv_movie_type: "all",
+            adv_director: "",
+            adv_cast: "",
+            adv_release_year: {
+                min: null,
+                max: null
+            },
+            adv_imdb_rate: {
+                min: null,
+                max: null
+            },
+            adv_country: "0",
+            adv_age: "0",
+            adv_genre: "0",
+            adv_quality: "0",
+            adv_network: "0",
+            adv_order: "publish_date",
+            adv_dubbed: "0",
+            adv_censorship: "0",
+            adv_subtitle: "0",
+            adv_online: "0",
+            per_page: 50,
+            paged: 1
+        };
+
+        if (body && body.search) {
+            bodyData.adv_s = body.search;
+        }
+
+        xhr.send(JSON.stringify(bodyData));
+    }
+
+    function getType(item) {
+        var type = String(
+            item.type || item.movie_type || item.post_type || ""
+        ).toLowerCase();
+
+        if (type.indexOf("serie") !== -1 ||
+            type.indexOf("series") !== -1 ||
+            type.indexOf("tv") !== -1) {
+            return "serie";
+        }
+
+        return "movie";
+    }
+
+    function getGenre(item) {
+        var genre = item.genre || item.genres || [];
+
+        if (Object.prototype.toString.call(genre) === "[object Array]") {
+            return genre.join(" ");
+        }
+
+        return String(genre || "");
+    }
+
+    function isAnime(item) {
+        var text = getGenre(item) + " " +
+            String(item.title || "") + " " +
+            String(item.title_en || "");
+
+        text = text.toLowerCase();
+
+        return text.indexOf("انیمیشن") !== -1 ||
+            text.indexOf("انیمه") !== -1 ||
+            text.indexOf("animation") !== -1 ||
+            text.indexOf("anime") !== -1;
+    }
+
+    function getRating(item) {
+        return parseFloat(item.imdb_rate || item.imdb || 0) || 0;
+    }
+
+    function getHome(callback) {
+        request(null, function (error, items) {
+            if (error) {
+                callback(error);
+                return;
+            }
+
+            var movies = [];
+            var series = [];
+            var anime = [];
+
+            for (var i = 0; i < items.length; i++) {
+                var item = items[i];
+
+                if (getType(item) === "serie") {
+                    series.push(item);
+                } else {
+                    movies.push(item);
+
+                    if (isAnime(item)) {
+                        anime.push(item);
+                    }
+                }
+            }
+
+            var top = movies.slice(0);
+
+            top.sort(function (a, b) {
+                return getRating(b) - getRating(a);
+            });
+
+            callback(null, {
+                movies: movies,
+                series: series,
+                top: top.slice(0, 50),
+                anime: anime
+            });
+        });
+    }
+
+    function search(query, callback) {
+        request({ search: query }, function (error, items) {
+            if (error) {
+                callback(error);
+                return;
+            }
+
+            callback(null, items);
+        });
+    }
+
+    window.DigiMoviezAPI = {
+        getHome: getHome,
+        search: search
+    };
+}());
