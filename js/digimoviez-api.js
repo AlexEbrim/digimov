@@ -24,7 +24,7 @@
             encodeURIComponent(url);
     }
 
-    function request(body, callback) {
+    function request(body, callback, page) {
         var xhr = new XMLHttpRequest();
 
         xhr.open("POST", API_BASE + "adv_search_movies", true);
@@ -86,7 +86,7 @@
             adv_subtitle: "0",
             adv_online: "0",
             per_page: 50,
-            paged: 1
+            paged: Math.max(1, parseInt(page, 10) || 1)
         };
 
         if (body && body.search) {
@@ -283,45 +283,58 @@
         return parseFloat(item.imdb_rate || item.imdb || 0) || 0;
     }
 
-    function getHome(callback) {
-        request(null, function (error, items) {
-            if (error) {
-                callback(error);
-                return;
-            }
+    function getHomePage(page, callback) {
+    request(null, function (error, items) {
+        if (error) {
+            callback(error);
+            return;
+        }
 
-            var movies = [];
-            var series = [];
-            var anime = [];
+        var movies = [];
+        var series = [];
+        var anime = [];
 
-            for (var i = 0; i < items.length; i++) {
-                var item = items[i];
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i];
 
-                if (getType(item) === "serie") {
-                    series.push(item);
-                } else {
-                    movies.push(item);
+            if (getType(item) === "serie") {
+                series.push(item);
+            } else {
+                movies.push(item);
 
-                    if (isAnime(item)) {
-                        anime.push(item);
-                    }
+                if (isAnime(item)) {
+                    anime.push(item);
                 }
             }
+        }
 
-            var top = movies.slice(0);
+        var top = movies.slice(0);
 
-            top.sort(function (a, b) {
-                return getRating(b) - getRating(a);
-            });
-
-            callback(null, {
-                movies: movies,
-                series: series,
-                top: top.slice(0, 50),
-                anime: anime
-            });
+        top.sort(function (a, b) {
+            return getRating(b) - getRating(a);
         });
-    }
+
+        callback(null, {
+            movies: movies,
+            series: series,
+            top: top,
+            anime: anime
+        }, items.length);
+    }, page);
+}
+
+function getHome(callback) {
+    getHomePage(1, function (error, lists, itemCount) {
+        if (error) {
+            callback(error);
+            return;
+        }
+
+        lists.top = lists.top.slice(0, 50);
+
+        callback(null, lists, itemCount);
+    });
+}
 
     function search(query, callback) {
         request({ search: query }, function (error, items) {
@@ -336,6 +349,7 @@
 
     window.DigiMoviezAPI = {
         getHome: getHome,
+        getHomePage: getHomePage,
         search: search,
         getSubscriptionStatus: getSubscriptionStatus,
         getMovieDetail: getMovieDetail,
