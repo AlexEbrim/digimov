@@ -1073,57 +1073,54 @@ function hideMoreLoadingCard() {
     }
 }
 
-    function loadMorePage() {
-        if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
+   function loadMorePage() {
+    if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
+        return;
+    }
+
+    moreLoading = true;
+    updateMoreStatus();
+    showMoreLoadingCard();
+
+    var requestedPage = morePage + 1;
+    var requestId = moreRequestId;
+    var config = ROWS[moreRowIndex];
+
+    DigiMoviezAPI.getHomePage(requestedPage, function (error, lists, itemCount) {
+        if (!moreOpen || requestId !== moreRequestId) return;
+
+        if (error) {
+            moreLoading = false;
+            hideMoreLoadingCard();
+            moreStatus.textContent = "دریافت صفحه بعد ناموفق بود.";
+            console.log("[DigiMoviez More] " + error.message);
             return;
         }
 
-        moreLoading = true;
-        updateMoreStatus();
-        showMoreLoadingCard();
-        var requestedPage = morePage + 1;
-        var requestId = moreRequestId;
-        var oldLength = moreItems.length;
-        var config = ROWS[moreRowIndex];
+        morePage = requestedPage;
+        moreHasMore = itemCount >= 20;
 
-        DigiMoviezAPI.getHomePage(requestedPage, function (error, lists, itemCount) {
+        var rawItems = lists[config.key] || [];
+
+        normalizeListAsync(rawItems, config.type, function (normalizedItems) {
             if (!moreOpen || requestId !== moreRequestId) return;
 
-            if (error) {
-                moreLoading = false;
-                hideMoreLoadingCard();
-                moreStatus.textContent = "دریافت صفحه بعد ناموفق بود.";
-                console.log("[DigiMoviez More] " + error.message);
+            moreLoading = false;
+            hideMoreLoadingCard();
+
+            for (var i = 0; i < normalizedItems.length; i++) {
+                moreItems.push(normalizedItems[i]);
+            }
+
+            if (!normalizedItems.length && moreHasMore) {
+                loadMorePage();
                 return;
             }
 
-            morePage = requestedPage;
-            moreHasMore = itemCount >= 20;
-
-            var rawItems = lists[config.key] || [];
-
-            normalizeListAsync(rawItems, config.type, function (normalizedItems) {
-                if (!moreOpen || requestId !== moreRequestId) return;
-
-                moreLoading = false;
-                hideMoreLoadingCard();
-                for (var i = 0; i < normalizedItems.length; i++) {
-                    moreItems.push(normalizedItems[i]);
-                }
-
-                if (!normalizedItems.length && moreHasMore) {
-                    loadMorePage();
-                    return;
-                }
-
-                if (moreRendered >= oldLength) {
-                    renderMoreBatch();
-                } else {
-                    updateMoreStatus();
-                }
-            });
+            renderMoreBatch();
         });
-    }
+    });
+}
 
     function handleMoreScroll() {
         if (!moreOpen || moreLoading) return;
@@ -1306,27 +1303,30 @@ function hideMoreLoadingCard() {
         return true;
     }
 
-    function openMoreResult(index) {
-        var media = moreItems[index];
+function openMoreResult(index) {
+    var media = moreItems[index];
 
-        if (!media) return;
+    if (!media) return;
 
-        selectedMoreIndex = index;
+    selectedMoreIndex = index;
 
-        returnToMore = true;
-        moreOpen = false;
-        moreRequestId++;
-        moreLoading = false;
+    returnToMore = true;
+    moreOpen = false;
+    moreRequestId++;
+    moreLoading = false;
 
-        moreScreen.style.display = "none";
+    hideMoreLoadingCard();
 
-        openDetails(media, false);
-    }
+    moreScreen.style.display = "none";
+
+    openDetails(media, false);
+}
 
     function closeMoreRow() {
         moreOpen = false;
         moreRequestId++;
-
+        moreLoading = false;
+        hideMoreLoadingCard();
         moreScreen.style.display = "none";
 
         var appElement = document.getElementById("app");
