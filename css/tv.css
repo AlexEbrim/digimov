@@ -1784,14 +1784,14 @@ button {
 #player-subtitle-overlay {
     position: absolute;
     right: 7%;
-    bottom: 21%;
+    bottom: 9%;
     left: 7%;
     z-index: 4;
     display: none;
     padding: 8px 18px;
-    color: #d8bd62;
+    color: #ffd134;
     font-family: Vazirmatn, Arial, sans-serif;
-    font-size: 3.2vh;
+    font-size: 5.2vh;
     font-weight: 700;
     line-height: 1.65;
     text-align: center;
