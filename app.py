@@ -609,7 +609,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session/series":
             self.series_data(query)
             return
-
+        if path == "/session/subtitle":
+            self.subtitle_file(query)
+            return
         if path == "/session/play":
             self.play_episode(query)
             return
@@ -1065,6 +1067,126 @@ class Handler(BaseHTTPRequestHandler):
                 "success": False,
                 "error": "Could not load playback"
             })
+
+    def subtitle_file(self, query):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item or not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        subtitle_url = query.get("url", [""])[0].strip()
+        parsed = urlparse(subtitle_url)
+        hostname = (parsed.hostname or "").lower()
+
+        allowed_host = (
+            hostname == "digimoviez.com"
+            or hostname.endswith(".digimoviez.com")
+        )
+
+        if (
+            parsed.scheme != "https"
+            or not allowed_host
+            or not parsed.path.lower().endswith(".vtt")
+        ):
+            json_response(self, 403, {
+                "success": False,
+                "error": "Invalid subtitle URL"
+            })
+            return
+
+        response = None
+
+        try:
+            response = item["http"].get(
+                subtitle_url,
+                headers={
+                    "User-Agent": USER_AGENT,
+                    "Referer": BASE_URL + "/",
+                    "Accept": "text/vtt,text/plain,*/*"
+                },
+                timeout=(10, 25)
+            )
+
+            response.raise_for_status()
+
+            final_url = urlparse(response.url)
+            final_host = (final_url.hostname or "").lower()
+
+            if (
+                final_url.scheme != "https"
+                or not (
+                    final_host == "digimoviez.com"
+                    or final_host.endswith(".digimoviez.com")
+                )
+            ):
+                json_response(self, 403, {
+                    "success": False,
+                    "error": "Invalid subtitle redirect"
+                })
+                return
+
+            subtitle_data = response.content
+
+            if (
+                not subtitle_data
+                or len(subtitle_data) > 2 * 1024 * 1024
+            ):
+                json_response(self, 413, {
+                    "success": False,
+                    "error": "Subtitle file is empty or too large"
+                })
+                return
+
+            if not subtitle_data.lstrip(
+                b"\xef\xbb\xbf \r\n"
+            ).startswith(b"WEBVTT"):
+                json_response(self, 415, {
+                    "success": False,
+                    "error": "Invalid WebVTT file"
+                })
+                return
+
+            self.send_response(200)
+            self.send_header(
+                "Content-Type",
+                "text/vtt; charset=utf-8"
+            )
+            self.send_header(
+                "Content-Length",
+                str(len(subtitle_data))
+            )
+            self.send_header(
+                "Cache-Control",
+                "private, max-age=3600"
+            )
+            self.send_header(
+                "X-Content-Type-Options",
+                "nosniff"
+            )
+            self.end_headers()
+
+            self.wfile.write(subtitle_data)
+            self.wfile.flush()
+
+        except requests.RequestException as exc:
+            print("[SUBTITLE PROXY ERROR]", repr(exc))
+
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not load subtitle"
+            })
+
+        except (BrokenPipeError, ConnectionResetError, OSError) as exc:
+            print("[SUBTITLE CLIENT DISCONNECTED]", repr(exc))
+
+        finally:
+            if response is not None:
+                response.close()
 
     def create_trailer_stream(self, data):
         session_id = self.headers.get("X-Session-ID", "")

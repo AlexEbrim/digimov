@@ -59,7 +59,12 @@ var workerJobId = 0;
     var moreLoading = false;
     var moreRequestId = 0;
     var selectedMoreIndex = 0;
-
+     var playerCaptions = [];
+    var playerSubtitleData = [];
+    var selectedSubtitleIndex = -1;
+    var subtitleMenuOpen = false;
+    var subtitleOverlayTimer = null;
+    var subtitleRequestId = 0;
     var homeReturnSelected = 0;
     var homeReturnScrollTop = 0;
     var homePageItemCount = 0;
@@ -1735,6 +1740,7 @@ function loadDigiMoviezHome() {
     }
 
     function destroyBrowserPlayer() {
+        clearSubtitleRendering();
         if (hlsPlayer) {
             try {
                 hlsPlayer.destroy();
@@ -1764,6 +1770,489 @@ function loadDigiMoviezHome() {
 
             video.style.display = "none";
         }
+    }
+
+        function getSubtitleDisplayName(caption) {
+        var label = String(caption.label || "").toUpperCase();
+
+        if (label === "PER" || label === "FA" || label === "FAR") {
+            return "فارسی";
+        }
+
+        if (label === "ENG" || label === "EN") {
+            return "English";
+        }
+
+        return caption.label || "Subtitle";
+    }
+
+    function updateSubtitleButton() {
+        
+    }
+
+    function renderSubtitleMenu() {
+        var container = document.getElementById(
+            "player-subtitle-options"
+        );
+
+        if (!container) return;
+
+        container.innerHTML = "";
+
+        var offOption = document.createElement("div");
+        offOption.className = "subtitle-option";
+        offOption.textContent = "خاموش";
+
+        if (selectedSubtitleIndex < 0) {
+            offOption.className += " active";
+        }
+
+        container.appendChild(offOption);
+
+        for (var i = 0; i < playerCaptions.length; i++) {
+            var option = document.createElement("div");
+
+            option.className = "subtitle-option";
+            option.textContent = getSubtitleDisplayName(
+                playerCaptions[i]
+            );
+
+            if (i === selectedSubtitleIndex) {
+                option.className += " active";
+            }
+
+            container.appendChild(option);
+        }
+    }
+
+    function openSubtitleMenu() {
+        if (!playerCaptions.length) return;
+
+        subtitleMenuOpen = true;
+
+        var menu = document.getElementById(
+            "player-subtitle-menu"
+        );
+
+        if (menu) menu.style.display = "block";
+
+        var header = document.querySelector(".player-header");
+        var footer = document.querySelector(".player-footer");
+
+        if (header) header.classList.remove("hidden");
+        if (footer) footer.classList.remove("hidden");
+
+        renderSubtitleMenu();
+        showPlayerFooter();
+    }
+
+    function closeSubtitleMenu() {
+        subtitleMenuOpen = false;
+
+        var menu = document.getElementById(
+            "player-subtitle-menu"
+        );
+
+        if (menu) menu.style.display = "none";
+    }
+
+    function parseVttTimestamp(value) {
+        var match = String(value).trim().match(
+            /^(?:(\d+):)?(\d{2}):(\d{2})\.(\d{3})$/
+        );
+
+        if (!match) return 0;
+
+        var hours = parseInt(match[1] || "0", 10);
+        var minutes = parseInt(match[2], 10);
+        var seconds = parseInt(match[3], 10);
+        var milliseconds = parseInt(match[4], 10);
+
+        return hours * 3600 +
+            minutes * 60 +
+            seconds +
+            milliseconds / 1000;
+    }
+
+    function parseWebVtt(content) {
+        var normalized = String(content || "")
+            .replace(/^\uFEFF/, "")
+            .replace(/\r/g, "");
+
+        var blocks = normalized.split(/\n\s*\n/);
+        var cues = [];
+
+        for (var i = 0; i < blocks.length; i++) {
+            var lines = blocks[i].split("\n");
+            var timingIndex = -1;
+
+            for (var j = 0; j < lines.length; j++) {
+                if (lines[j].indexOf("-->") >= 0) {
+                    timingIndex = j;
+                    break;
+                }
+            }
+
+            if (timingIndex < 0) continue;
+
+            var timing = lines[timingIndex].split("-->");
+
+            if (timing.length !== 2) continue;
+
+            var startTime = parseVttTimestamp(timing[0].trim());
+            var endTime = parseVttTimestamp(
+                timing[1].trim().split(/\s+/)[0]
+            );
+
+            if (endTime <= startTime) continue;
+
+            var text = lines.slice(timingIndex + 1).join("\n");
+
+            text = text
+                .replace(/<[^>]*>/g, "")
+                .replace(/&nbsp;/gi, " ")
+                .replace(/&quot;/gi, '"')
+                .replace(/&#39;/gi, "'")
+                .replace(/&lt;/gi, "<")
+                .replace(/&gt;/gi, ">")
+                .replace(/&amp;/gi, "&")
+                .trim();
+
+            if (!text) continue;
+
+            cues.push({
+                start: startTime,
+                end: endTime,
+                text: text
+            });
+        }
+
+        return cues;
+    }
+
+    function updateSubtitleOverlay(timeSeconds) {
+        var overlay = document.getElementById(
+            "player-subtitle-overlay"
+        );
+
+        if (!overlay || selectedSubtitleIndex < 0) {
+            if (overlay) overlay.textContent = "";
+            return;
+        }
+
+        var data = playerSubtitleData[selectedSubtitleIndex];
+
+        if (!data || !data.cues) {
+            overlay.textContent = "";
+            return;
+        }
+
+        var activeCue = -1;
+
+        for (var i = 0; i < data.cues.length; i++) {
+            var cue = data.cues[i];
+
+            if (
+                timeSeconds >= cue.start &&
+                timeSeconds < cue.end
+            ) {
+                activeCue = i;
+                break;
+            }
+        }
+
+        if (data.activeCueIndex === activeCue) return;
+
+        data.activeCueIndex = activeCue;
+
+        if (activeCue < 0) {
+            overlay.textContent = "";
+            return;
+        }
+
+        var captionLabel = String(
+            data.caption.label || ""
+        ).toUpperCase();
+
+        overlay.style.direction =
+            captionLabel === "ENG" || captionLabel === "EN"
+                ? "ltr"
+                : "rtl";
+
+        overlay.textContent = data.cues[activeCue].text;
+    }
+
+    function applyBrowserSubtitleSelection() {
+        var video = getActiveVideo();
+
+        if (!video || !video.textTracks) return;
+
+        var tracks = video.textTracks;
+
+        for (var i = 0; i < tracks.length; i++) {
+            tracks[i].mode = "disabled";
+        }
+
+        if (selectedSubtitleIndex < 0) return;
+
+        var data = playerSubtitleData[selectedSubtitleIndex];
+
+        if (!data || !data.trackElement) return;
+
+        var selectedTrack = data.trackElement.track;
+
+        for (var j = 0; j < tracks.length; j++) {
+            if (tracks[j] === selectedTrack) {
+                tracks[j].mode = "showing";
+                break;
+            }
+        }
+    }
+
+    function setSubtitleTrack(index) {
+        if (index < -1 || index >= playerCaptions.length) {
+            return;
+        }
+
+        selectedSubtitleIndex = index;
+
+        updateSubtitleButton();
+        renderSubtitleMenu();
+
+        if (playerEngine === "avplay") {
+            updateSubtitleOverlay(
+                getPlayerCurrentTime() / 1000
+            );
+        } else {
+            applyBrowserSubtitleSelection();
+        }
+    }
+
+    function cycleSubtitleTrack(direction) {
+        if (!playerCaptions.length) return;
+
+        var optionCount = playerCaptions.length + 1;
+        var currentOption = selectedSubtitleIndex + 1;
+
+        currentOption = (
+            currentOption + direction + optionCount
+        ) % optionCount;
+
+        setSubtitleTrack(currentOption - 1);
+    }
+
+    function clearSubtitleRendering() {
+        subtitleRequestId++;
+
+        if (subtitleOverlayTimer) {
+            clearInterval(subtitleOverlayTimer);
+            subtitleOverlayTimer = null;
+        }
+
+        var overlay = document.getElementById(
+            "player-subtitle-overlay"
+        );
+
+        if (overlay) overlay.textContent = "";
+
+        for (var i = 0; i < playerSubtitleData.length; i++) {
+            var data = playerSubtitleData[i];
+
+            if (!data) continue;
+
+            if (data.trackElement && data.trackElement.parentNode) {
+                data.trackElement.parentNode.removeChild(
+                    data.trackElement
+                );
+            }
+
+            if (data.blobUrl) {
+                try {
+                    URL.revokeObjectURL(data.blobUrl);
+                } catch (e) { }
+            }
+        }
+
+        playerSubtitleData = [];
+    }
+
+    function resetPlayerSubtitles() {
+        clearSubtitleRendering();
+
+        playerCaptions = [];
+        selectedSubtitleIndex = -1;
+
+        closeSubtitleMenu();
+        updateSubtitleButton();
+    }
+
+    function loadPlayerCaptions() {
+        if (!playerCaptions.length || !digiMoviezSessionId) {
+            updateSubtitleButton();
+            return;
+        }
+
+        var requestId = subtitleRequestId;
+        playerSubtitleData = new Array(playerCaptions.length);
+
+        for (var i = 0; i < playerCaptions.length; i++) {
+            (function (index) {
+                var caption = playerCaptions[index];
+
+                if (!caption || !caption.file) return;
+
+                var xhr = new XMLHttpRequest();
+
+                var url =
+                    "http://138.124.53.174/digimoviez-session/subtitle" +
+                    "?url=" + encodeURIComponent(caption.file);
+
+                xhr.open("GET", url, true);
+                xhr.setRequestHeader(
+                    "X-Session-ID",
+                    digiMoviezSessionId
+                );
+
+                xhr.timeout = 25000;
+
+                xhr.onload = function () {
+                    if (
+                        requestId !== subtitleRequestId ||
+                        !playerOpen
+                    ) {
+                        return;
+                    }
+
+                    if (xhr.status < 200 || xhr.status >= 300) {
+                        console.log(
+                            "[Bisnor Subtitle] Load failed:",
+                            caption.file,
+                            xhr.status
+                        );
+                        return;
+                    }
+
+                    var vtt = xhr.responseText || "";
+
+                    if (
+                        vtt.replace(/^\uFEFF/, "").indexOf("WEBVTT") !== 0
+                    ) {
+                        console.log(
+                            "[Bisnor Subtitle] Invalid VTT:",
+                            caption.file
+                        );
+                        return;
+                    }
+
+                    var data = {
+                        caption: caption,
+                        cues: parseWebVtt(vtt),
+                        trackElement: null,
+                        blobUrl: null,
+                        activeCueIndex: -2
+                    };
+
+                    playerSubtitleData[index] = data;
+
+                    if (playerEngine === "avplay") {
+                        if (!subtitleOverlayTimer) {
+                            subtitleOverlayTimer = setInterval(
+                                function () {
+                                    if (
+                                        !playerOpen ||
+                                        playerEngine !== "avplay"
+                                    ) {
+                                        return;
+                                    }
+
+                                    updateSubtitleOverlay(
+                                        getPlayerCurrentTime() / 1000
+                                    );
+                                },
+                                200
+                            );
+                        }
+
+                        updateSubtitleOverlay(
+                            getPlayerCurrentTime() / 1000
+                        );
+                    } else {
+                        try {
+                            var blob = new Blob(
+                                [vtt],
+                                { type: "text/vtt;charset=utf-8" }
+                            );
+
+                            var blobUrl = URL.createObjectURL(blob);
+                            var track = document.createElement("track");
+
+                            track.kind = "subtitles";
+                            track.label = getSubtitleDisplayName(caption);
+                            track.srclang =
+                                String(caption.label).toUpperCase() === "ENG"
+                                    ? "en"
+                                    : "fa";
+
+                            track.src = blobUrl;
+                            track.default =
+                                index === selectedSubtitleIndex;
+
+                            data.blobUrl = blobUrl;
+                            data.trackElement = track;
+
+                            track.addEventListener(
+                                "load",
+                                applyBrowserSubtitleSelection
+                            );
+
+                            track.addEventListener(
+                                "error",
+                                function () {
+                                    console.log(
+                                        "[Bisnor Subtitle] Browser track error:",
+                                        caption.file
+                                    );
+                                }
+                            );
+
+                            var video = getActiveVideo();
+
+                            if (video) {
+                                video.appendChild(track);
+                                applyBrowserSubtitleSelection();
+                            }
+
+                        } catch (e) {
+                            console.log(
+                                "[Bisnor Subtitle] Track setup error:",
+                                e.message
+                            );
+                        }
+                    }
+
+                    updateSubtitleButton();
+                };
+
+                xhr.onerror = function () {
+                    console.log(
+                        "[Bisnor Subtitle] Network error:",
+                        caption.file
+                    );
+                };
+
+                xhr.ontimeout = function () {
+                    console.log(
+                        "[Bisnor Subtitle] Request timeout:",
+                        caption.file
+                    );
+                };
+
+                xhr.send();
+
+            })(i);
+        }
+
+        updateSubtitleButton();
     }
 
     function startBrowserPlayback(url, startPosition, mode) {
@@ -2394,7 +2883,8 @@ function loadDigiMoviezHome() {
 
             var episodeMedia = {
                 title: activeMedia.title + " - " + (response.title || episode.title),
-                sources: sources
+                sources: sources,
+                captions: response.captions || []
             };
 
             playMedia(episodeMedia, true, null, resumePosition || 0);
@@ -3307,6 +3797,7 @@ function loadDigiMoviezHome() {
                 },
 
                 oncurrentplaytime: function (currentTime) {
+                    updateSubtitleOverlay(currentTime / 1000);
                     if (currentTime > 0 && !seekHoldTimer) {
                         playerStatus.textContent = "";
                         updatePlayerSeekbar(currentTime);
@@ -3434,6 +3925,36 @@ function loadDigiMoviezHome() {
             code === 461 ||
             code === 27 ||
             code === 8;
+
+                if (subtitleMenuOpen) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            if (isLeft) {
+                cycleSubtitleTrack(-1);
+                return;
+            }
+
+            if (isRight) {
+                cycleSubtitleTrack(1);
+                return;
+            }
+
+            if (isOK || isBack || isUp || isDown) {
+                closeSubtitleMenu();
+                return;
+            }
+
+            return;
+        }
+
+        if (isUp && playerCaptions.length) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            openSubtitleMenu();
+            return;
+        }
 
         if (isBack) {
             event.preventDefault();
@@ -3587,6 +4108,32 @@ function loadDigiMoviezHome() {
             return;
         }
 
+        resetPlayerSubtitles();
+
+        playerCaptions = (media.captions || []).filter(
+            function (caption) {
+                return caption && caption.file;
+            }
+        );
+
+        selectedSubtitleIndex = -1;
+
+        for (var captionIndex = 0; captionIndex < playerCaptions.length; captionIndex++) {
+            if (playerCaptions[captionIndex].default === true) {
+                selectedSubtitleIndex = captionIndex;
+                break;
+            }
+        }
+
+        if (
+            selectedSubtitleIndex < 0 &&
+            playerCaptions.length
+        ) {
+            selectedSubtitleIndex = 0;
+        }
+
+        updateSubtitleButton();
+
         var selectedSource = sourceOverride || null;
         var selectedQuality = -1;
 
@@ -3660,6 +4207,7 @@ function loadDigiMoviezHome() {
         updatePlayerControls();
 
         startPlayerPlayback(resumePosition || 0);
+        loadPlayerCaptions();
     }
 
     function closePlayer() {
@@ -3685,7 +4233,7 @@ function loadDigiMoviezHome() {
 
         destroyBrowserPlayer();
         stopAvPlayback();
-
+        resetPlayerSubtitles();
         hidePlayerFooter();
 
         var playerScreen = document.getElementById("player-screen");
@@ -4410,6 +4958,7 @@ function loadDigiMoviezHome() {
     document.addEventListener("keydown", handlePlayerRemote, true);
 
     document.addEventListener("keydown", handleRemote, true);
+
     document.addEventListener(
         "keyup",
         function (event) {
