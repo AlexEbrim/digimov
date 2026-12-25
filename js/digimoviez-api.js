@@ -50,7 +50,14 @@
                 callback(new Error("ساختار پاسخ API معتبر نیست."));
                 return;
             }
-
+            console.log("[DigiMoviez Pagination] Response:", {
+    requestedPage: bodyData.paged,
+    count: response.result.items.length,
+    firstIds: response.result.items.slice(0, 5).map(function (item) {
+        return item.id;
+    }),
+    resultKeys: Object.keys(response.result)
+});
             callback(null, response.result.items);
         };
 
@@ -92,7 +99,11 @@
         if (body && body.search) {
             bodyData.adv_s = body.search;
         }
-
+        console.log("[DigiMoviez Pagination] Request:", {
+            requestedPage: bodyData.paged,
+            perPage: bodyData.per_page,
+            body: bodyData
+        });
         xhr.send(JSON.stringify(bodyData));
     }
 
