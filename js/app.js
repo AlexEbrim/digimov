@@ -1100,11 +1100,11 @@ function hideMoreLoadingCard() {
 
         if (error) {
             moreLoading = false;
-            moreHasMore = false;
+            moreHasMore = true;
 
             hideMoreLoadingCard();
 
-            moreStatus.textContent = "دریافت صفحه بعد ناموفق بود.";
+            moreStatus.textContent = "دریافت صفحه بعد ناموفق بود؛ برای تلاش مجدد پایین بروید.";
             console.log("[DigiMoviez More] " + error.message);
 
             updateMoreSelection();
