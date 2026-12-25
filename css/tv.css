@@ -1653,13 +1653,14 @@ button {
 }
 
 .more-row-link {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
     display: inline-flex;
-    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
     min-width: 125px;
     height: 48px;
-    margin: 0 auto;
     padding: 0 19px;
     border: none;
     border-radius: 0;
@@ -1669,12 +1670,13 @@ button {
     font-size: 15px;
     font-weight: bold;
     box-shadow: none;
+    white-space: nowrap;
 }
 
 .more-row-link.active {
     border: none;
     background: transparent;
-    color: #ffffff;
+    color: #fff;
     box-shadow: none;
 }
 
