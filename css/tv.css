@@ -1520,3 +1520,21 @@ button {
     border-color: #ffa5a5 !important;
     box-shadow: 0 0 25px rgb(235 84 84 / 40%) !important;
 }
+
+/* HERO BOTTOM FADE */
+.hero::before {
+    background:
+        linear-gradient(
+            0deg,
+            #080808 0%,
+            rgba(8, 8, 8, .88) 10%,
+            rgba(8, 8, 8, .48) 28%,
+            transparent 65%
+        ),
+        linear-gradient(
+            270deg,
+            rgba(8, 8, 8, .97) 0%,
+            rgba(8, 8, 8, .78) 34%,
+            rgba(8, 8, 8, .18) 100%
+        );
+}
