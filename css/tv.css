@@ -1784,12 +1784,12 @@ button {
 #player-subtitle-overlay {
     position: absolute;
     right: 7%;
-    bottom: 12%;
+    bottom: 21%;
     left: 7%;
     z-index: 4;
     display: none;
     padding: 8px 18px;
-    color: #fff;
+    color: #d8bd62;
     font-family: Vazirmatn, Arial, sans-serif;
     font-size: 3.2vh;
     font-weight: 700;
@@ -1810,7 +1810,7 @@ button {
 }
 
 #player-screen #html-player::cue {
-    color: #fff;
+    color: #d8bd62;
     font-family: Vazirmatn, Arial, sans-serif;
     font-size: 3.2vh;
     font-weight: 700;
@@ -1834,7 +1834,7 @@ button {
 
 .subtitle-menu-title {
     margin-bottom: 15px;
-    color: #ffd166;
+    color: #d8bd62;
     font-size: 20px;
     font-weight: bold;
 }
@@ -1855,9 +1855,9 @@ button {
 }
 
 .subtitle-option.active {
-    border-color: #ffd166;
-    background: rgba(255,209,102,.2);
-    color: #ffd166;
+    border-color: #d8bd62;
+    background: rgba(216,189,98,.16);
+    color: #d8bd62;
 }
 
 .subtitle-menu-hint {
