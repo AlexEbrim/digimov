@@ -1521,20 +1521,37 @@ button {
     box-shadow: 0 0 25px rgb(235 84 84 / 40%) !important;
 }
 
-/* HERO BOTTOM FADE */
+/* HERO - SEAMLESS BLEND INTO HOME BACKGROUND */
+
+#app {
+    background: #080808 !important;
+}
+
+.hero {
+    position: relative;
+    isolation: isolate;
+    box-shadow: 0 35px 55px -20px #080808;
+}
+
 .hero::before {
     background:
         linear-gradient(
             0deg,
             #080808 0%,
-            rgba(8, 8, 8, .88) 10%,
+            rgba(8, 8, 8, .96) 5%,
+            rgba(8, 8, 8, .82) 14%,
             rgba(8, 8, 8, .48) 28%,
-            transparent 65%
+            rgba(8, 8, 8, .16) 43%,
+            transparent 62%
         ),
         linear-gradient(
             270deg,
             rgba(8, 8, 8, .97) 0%,
             rgba(8, 8, 8, .78) 34%,
             rgba(8, 8, 8, .18) 100%
-        );
+        ) !important;
+}
+
+.movie-section:first-of-type {
+    background: transparent;
 }
