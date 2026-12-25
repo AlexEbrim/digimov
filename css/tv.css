@@ -1489,3 +1489,34 @@ button {
 #status {
     color: var(--gold-light);
 }
+
+/* TIZEN 5 - Rounded focus ring fix */
+
+#search-form button:focus,
+#search-form button.active {
+    outline: none !important;
+    border-radius: 12px !important;
+    box-shadow:
+        0 0 0 3px #fff,
+        0 0 22px rgba(245,197,24,.55) !important;
+}
+
+#details button:focus,
+#details button.active {
+    outline: none !important;
+    border-radius: 14px !important;
+    box-shadow:
+        0 0 0 3px #fff,
+        0 0 22px rgba(245,197,24,.55) !important;
+}
+
+#details #back-button:focus,
+#details #back-button.active,
+#details #continue-button:focus,
+#details #continue-button.active {
+    outline: none !important;
+    border-radius: 200px !important;
+    box-shadow:
+        0 0 0 3px #fff,
+        0 0 22px rgba(245,197,24,.55) !important;
+}
