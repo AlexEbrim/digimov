@@ -45,24 +45,24 @@ var workerJobId = 0;
     var returnToSearch = false;
     var returnToMore = false;
 
-var moreScreen = document.getElementById("more-screen");
-var moreResultsContainer = document.getElementById("more-results");
-var moreTitle = document.getElementById("more-title");
-var moreStatus = document.getElementById("more-status");
+    var moreScreen = document.getElementById("more-screen");
+    var moreResultsContainer = document.getElementById("more-results");
+    var moreTitle = document.getElementById("more-title");
+    var moreStatus = document.getElementById("more-status");
 
-var moreOpen = false;
-var moreRowIndex = -1;
-var moreItems = [];
-var moreRendered = 0;
-var morePage = 1;
-var moreHasMore = false;
-var moreLoading = false;
-var moreRequestId = 0;
-var selectedMoreIndex = 0;
+    var moreOpen = false;
+    var moreRowIndex = -1;
+    var moreItems = [];
+    var moreRendered = 0;
+    var morePage = 1;
+    var moreHasMore = false;
+    var moreLoading = false;
+    var moreRequestId = 0;
+    var selectedMoreIndex = 0;
 
-var homeReturnSelected = 0;
-var homeReturnScrollTop = 0;
-var homePageItemCount = 0;
+    var homeReturnSelected = 0;
+    var homeReturnScrollTop = 0;
+    var homePageItemCount = 0;
     var detailTitle = document.getElementById("detail-title");
     var detailDescription = document.getElementById("detail-description");
     var detailPoster = document.getElementById("detail-poster");
@@ -110,7 +110,7 @@ var homePageItemCount = 0;
     var backButton = document.getElementById("back-button");
     var detailScrollTimer = null;
     var playerHlsLevel = -1;
-var playerHlsResolution = "";
+    var playerHlsResolution = "";
     var dataByRow = {
         recent: [],
         movies: [],
@@ -835,36 +835,36 @@ var playerHlsResolution = "";
     }
 
     function createMediaCard(media, index, onClick) {
-    var card = document.createElement("div");
+        var card = document.createElement("div");
 
-    card.className = "card";
-    card.setAttribute("data-index", index);
-    card.textContent = media.title;
+        card.className = "card";
+        card.setAttribute("data-index", index);
+        card.textContent = media.title;
 
-    var poster = media.image || media.cover || media.backdrop;
+        var poster = media.image || media.cover || media.backdrop;
 
-    if (poster) {
-        card.style.backgroundImage =
-            "linear-gradient(to top,rgba(0,0,0,.24),rgba(0,0,0,.05)),url('" +
-            poster.replace(/'/g, "%27") +
-            "')";
+        if (poster) {
+            card.style.backgroundImage =
+                "linear-gradient(to top,rgba(0,0,0,.24),rgba(0,0,0,.05)),url('" +
+                poster.replace(/'/g, "%27") +
+                "')";
+        }
+
+        if (media.imdb > 0) {
+            var rating = document.createElement("div");
+
+            rating.className = "card-rating";
+            rating.textContent = "★ " + media.imdb.toFixed(1);
+
+            card.appendChild(rating);
+        }
+
+        if (onClick) {
+            card.addEventListener("click", onClick);
+        }
+
+        return card;
     }
-
-    if (media.imdb > 0) {
-        var rating = document.createElement("div");
-
-        rating.className = "card-rating";
-        rating.textContent = "★ " + media.imdb.toFixed(1);
-
-        card.appendChild(rating);
-    }
-
-    if (onClick) {
-        card.addEventListener("click", onClick);
-    }
-
-    return card;
-}
 
     function renderRow(rowIndex, done) {
         var config = ROWS[rowIndex];
@@ -969,313 +969,314 @@ var playerHlsResolution = "";
     }
 
     function renderMoreBatch() {
-    if (!moreOpen) return;
+        if (!moreOpen) return;
 
-    var end = Math.min(moreRendered + 10, moreItems.length);
+        var end = Math.min(moreRendered + 10, moreItems.length);
 
-    while (moreRendered < end) {
-        (function (index) {
-            var media = moreItems[index];
+        while (moreRendered < end) {
+            (function (index) {
+                var media = moreItems[index];
 
-            var card = createMediaCard(media, index, function () {
-                openMoreResult(index);
-            });
+                var card = createMediaCard(media, index, function () {
+                    openMoreResult(index);
+                });
 
-            moreResultsContainer.appendChild(card);
-        })(moreRendered);
+                moreResultsContainer.appendChild(card);
+            })(moreRendered);
 
-        moreRendered++;
+            moreRendered++;
+        }
+
+        updateMoreSelection();
+        updateMoreStatus();
     }
 
-    updateMoreSelection();
-    updateMoreStatus();
-}
-
-function updateMoreStatus() {
-    if (moreLoading) {
-        moreStatus.textContent = "در حال دریافت عنوان‌های بیشتر...";
-        return;
-    }
-
-    if (moreHasMore || moreRendered < moreItems.length) {
-        moreStatus.textContent =
-            moreItems.length + " عنوان دریافت شده؛ برای دیدن موارد بعدی پایین بروید.";
-        return;
-    }
-
-    moreStatus.textContent = moreItems.length
-        ? "همه عنوان‌ها نمایش داده شدند."
-        : "عنوانی برای نمایش پیدا نشد.";
-}
-
-function loadMorePage() {
-    if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
-        return;
-    }
-
-    moreLoading = true;
-    updateMoreStatus();
-
-    var requestedPage = morePage + 1;
-    var requestId = moreRequestId;
-    var oldLength = moreItems.length;
-    var config = ROWS[moreRowIndex];
-
-    DigiMoviezAPI.getHomePage(requestedPage, function (error, lists, itemCount) {
-        if (!moreOpen || requestId !== moreRequestId) return;
-
-        if (error) {
-            moreLoading = false;
-            moreStatus.textContent = "دریافت صفحه بعد ناموفق بود.";
-            console.log("[DigiMoviez More] " + error.message);
+    function updateMoreStatus() {
+        if (moreLoading) {
+            moreStatus.textContent = "در حال دریافت عنوان‌های بیشتر...";
             return;
         }
 
-        morePage = requestedPage;
-        moreHasMore = itemCount >= 20;
+        if (moreHasMore || moreRendered < moreItems.length) {
+            moreStatus.textContent =
+                moreItems.length + " عنوان دریافت شده؛ برای دیدن موارد بعدی پایین بروید.";
+            return;
+        }
 
-        var rawItems = lists[config.key] || [];
+        moreStatus.textContent = moreItems.length
+            ? "همه عنوان‌ها نمایش داده شدند."
+            : "عنوانی برای نمایش پیدا نشد.";
+    }
 
-        normalizeListAsync(rawItems, config.type, function (normalizedItems) {
+    function loadMorePage() {
+        if (!moreOpen || moreLoading || !moreHasMore || moreRowIndex < 0) {
+            return;
+        }
+
+        moreLoading = true;
+        updateMoreStatus();
+
+        var requestedPage = morePage + 1;
+        var requestId = moreRequestId;
+        var oldLength = moreItems.length;
+        var config = ROWS[moreRowIndex];
+
+        DigiMoviezAPI.getHomePage(requestedPage, function (error, lists, itemCount) {
             if (!moreOpen || requestId !== moreRequestId) return;
 
-            moreLoading = false;
-
-            for (var i = 0; i < normalizedItems.length; i++) {
-                moreItems.push(normalizedItems[i]);
-            }
-
-            if (!normalizedItems.length && moreHasMore) {
-                loadMorePage();
+            if (error) {
+                moreLoading = false;
+                moreStatus.textContent = "دریافت صفحه بعد ناموفق بود.";
+                console.log("[DigiMoviez More] " + error.message);
                 return;
             }
 
-            if (moreRendered >= oldLength) {
-                renderMoreBatch();
-            } else {
-                updateMoreStatus();
-            }
+            morePage = requestedPage;
+            moreHasMore = itemCount >= 20;
+
+            var rawItems = lists[config.key] || [];
+
+            normalizeListAsync(rawItems, config.type, function (normalizedItems) {
+                if (!moreOpen || requestId !== moreRequestId) return;
+
+                moreLoading = false;
+
+                for (var i = 0; i < normalizedItems.length; i++) {
+                    moreItems.push(normalizedItems[i]);
+                }
+
+                if (!normalizedItems.length && moreHasMore) {
+                    loadMorePage();
+                    return;
+                }
+
+                if (moreRendered >= oldLength) {
+                    renderMoreBatch();
+                } else {
+                    updateMoreStatus();
+                }
+            });
         });
-    });
-}
-
-function handleMoreScroll() {
-    if (!moreOpen || moreLoading) return;
-
-    var remaining =
-        moreScreen.scrollHeight -
-        moreScreen.scrollTop -
-        moreScreen.clientHeight;
-
-    if (remaining > 280) return;
-
-    if (moreRendered < moreItems.length) {
-        renderMoreBatch();
-        return;
     }
 
-    if (moreHasMore) {
-        loadMorePage();
-    }
-}
+    function handleMoreScroll() {
+        if (!moreOpen || moreLoading) return;
 
-function openMoreRow(rowIndex) {
-    if (rowIndex < 0 || rowIndex >= ROWS.length) return;
+        var remaining =
+            moreScreen.scrollHeight -
+            moreScreen.scrollTop -
+            moreScreen.clientHeight;
 
-    var config = ROWS[rowIndex];
-    var rowItems = dataByRow[config.key] || [];
+        if (remaining > 280) return;
 
-    moreRequestId++;
-    moreOpen = true;
-    moreRowIndex = rowIndex;
+        if (moreRendered < moreItems.length) {
+            renderMoreBatch();
+            return;
+        }
 
-    moreItems = rowItems.slice(0);
-    moreRendered = 0;
-    morePage = 1;
-    moreHasMore = homePageItemCount >= 20;
-    moreLoading = false;
-    selectedMoreIndex = 0;
-
-    homeReturnSelected = Math.min(
-        selected,
-        Math.max(0, rowItems.length - 1)
-    );
-
-    homeReturnScrollTop = document.getElementById("app").scrollTop;
-
-    if (config.key === "movies") {
-        moreTitle.textContent = "همه فیلم‌ها";
-    } else if (config.key === "series") {
-        moreTitle.textContent = "همه سریال‌ها";
-    } else if (config.key === "top") {
-        moreTitle.textContent = "برترین فیلم‌ها";
-    } else {
-        moreTitle.textContent = "همه انیمیشن‌ها";
+        if (moreHasMore) {
+            loadMorePage();
+        }
     }
 
-    moreResultsContainer.innerHTML = "";
+    function openMoreRow(rowIndex) {
+        if (rowIndex < 0 || rowIndex >= ROWS.length) return;
 
-    document.getElementById("app").style.display = "none";
-    searchScreen.style.display = "none";
-    moreScreen.style.display = "block";
-    moreScreen.scrollTop = 0;
+        var config = ROWS[rowIndex];
+        var rowItems = dataByRow[config.key] || [];
 
-    renderMoreBatch();
+        moreRequestId++;
+        moreOpen = true;
+        moreRowIndex = rowIndex;
 
-    if (moreRendered < 10 && moreHasMore) {
-        loadMorePage();
-    }
-}
+        moreItems = rowItems.slice(0);
+        moreRendered = 0;
+        morePage = 1;
+        moreHasMore = homePageItemCount >= 20;
+        moreLoading = false;
+        selectedMoreIndex = 0;
 
-function updateMoreSelection() {
-    var cards = moreResultsContainer.querySelectorAll(".card");
-
-    for (var i = 0; i < cards.length; i++) {
-        cards[i].classList.toggle(
-            "active",
-            i === selectedMoreIndex
+        homeReturnSelected = Math.min(
+            selected,
+            Math.max(0, rowItems.length - 1)
         );
-    }
 
-    var selectedCard = cards[selectedMoreIndex];
+        homeReturnScrollTop = document.getElementById("app").scrollTop;
 
-    if (selectedCard) {
-        var screenRect = moreScreen.getBoundingClientRect();
-        var cardRect = selectedCard.getBoundingClientRect();
-
-        if (cardRect.bottom > screenRect.bottom - 65) {
-            moreScreen.scrollTop +=
-                cardRect.bottom - (screenRect.bottom - 65);
-        } else if (cardRect.top < screenRect.top + 25) {
-            moreScreen.scrollTop -=
-                screenRect.top + 25 - cardRect.top;
-        }
-    }
-
-    if (
-        selectedMoreIndex >= moreRendered - 5 &&
-        moreRendered < moreItems.length
-    ) {
-        renderMoreBatch();
-    } else if (
-        selectedMoreIndex >= moreRendered - 3 &&
-        moreRendered === moreItems.length &&
-        moreHasMore
-    ) {
-        loadMorePage();
-    }
-}
-
-function moveMoreSelection(direction) {
-    var cards = moreResultsContainer.querySelectorAll(".card");
-    var currentCard = cards[selectedMoreIndex];
-
-    if (!currentCard) return false;
-
-    var currentRect = currentCard.getBoundingClientRect();
-    var currentX = currentRect.left + currentRect.width / 2;
-    var currentY = currentRect.top + currentRect.height / 2;
-
-    var bestIndex = -1;
-    var bestScore = Infinity;
-
-    for (var i = 0; i < cards.length; i++) {
-        if (i === selectedMoreIndex) continue;
-
-        var rect = cards[i].getBoundingClientRect();
-        var x = rect.left + rect.width / 2;
-        var y = rect.top + rect.height / 2;
-
-        var dx = x - currentX;
-        var dy = y - currentY;
-
-        var primary;
-        var secondary;
-
-        if (direction === "left") {
-            if (dx >= -5) continue;
-
-            primary = Math.abs(dx);
-            secondary = Math.abs(dy);
-        } else if (direction === "right") {
-            if (dx <= 5) continue;
-
-            primary = Math.abs(dx);
-            secondary = Math.abs(dy);
-        } else if (direction === "up") {
-            if (dy >= -5) continue;
-
-            primary = Math.abs(dy);
-            secondary = Math.abs(dx);
+        if (config.key === "movies") {
+            moreTitle.textContent = "همه فیلم‌ها";
+        } else if (config.key === "series") {
+            moreTitle.textContent = "همه سریال‌ها";
+        } else if (config.key === "top") {
+            moreTitle.textContent = "برترین فیلم‌ها";
         } else {
-            if (dy <= 5) continue;
-
-            primary = Math.abs(dy);
-            secondary = Math.abs(dx);
+            moreTitle.textContent = "همه انیمیشن‌ها";
         }
 
-        var score = primary + secondary * 2;
+        moreResultsContainer.innerHTML = "";
 
-        if (score < bestScore) {
-            bestScore = score;
-            bestIndex = i;
+        document.getElementById("app").style.display = "none";
+        searchScreen.style.display = "none";
+        moreScreen.style.display = "block";
+        moreScreen.scrollTop = 0;
+
+        renderMoreBatch();
+
+        if (moreRendered < 10 && moreHasMore) {
+            loadMorePage();
         }
     }
 
-    if (bestIndex === -1) {
-        if (direction === "down") {
-            if (moreRendered < moreItems.length) {
-                renderMoreBatch();
-            } else if (moreHasMore) {
-                loadMorePage();
+    function updateMoreSelection() {
+        var cards = moreResultsContainer.querySelectorAll(".card");
+
+        for (var i = 0; i < cards.length; i++) {
+            cards[i].classList.toggle(
+                "active",
+                i === selectedMoreIndex
+            );
+        }
+
+        var selectedCard = cards[selectedMoreIndex];
+
+        if (selectedCard) {
+            var screenRect = moreScreen.getBoundingClientRect();
+            var cardRect = selectedCard.getBoundingClientRect();
+
+            if (cardRect.bottom > screenRect.bottom - 65) {
+                moreScreen.scrollTop +=
+                    cardRect.bottom - (screenRect.bottom - 65);
+            } else if (cardRect.top < screenRect.top + 25) {
+                moreScreen.scrollTop -=
+                    screenRect.top + 25 - cardRect.top;
             }
         }
 
-        return false;
+        if (
+            selectedMoreIndex >= moreRendered - 5 &&
+            moreRendered < moreItems.length
+        ) {
+            renderMoreBatch();
+        } else if (
+            selectedMoreIndex >= moreRendered - 3 &&
+            moreRendered === moreItems.length &&
+            moreHasMore
+        ) {
+            loadMorePage();
+        }
     }
 
-    selectedMoreIndex = bestIndex;
-    updateMoreSelection();
+    function moveMoreSelection(direction) {
+        var cards = moreResultsContainer.querySelectorAll(".card");
+        var currentCard = cards[selectedMoreIndex];
 
-    return true;
-}
+        if (!currentCard) return false;
 
-function openMoreResult(index) {
-    var media = moreItems[index];
+        var currentRect = currentCard.getBoundingClientRect();
+        var currentX = currentRect.left + currentRect.width / 2;
+        var currentY = currentRect.top + currentRect.height / 2;
 
-    if (!media) return;
+        var bestIndex = -1;
+        var bestScore = Infinity;
 
-    selectedMoreIndex = index;
+        for (var i = 0; i < cards.length; i++) {
+            if (i === selectedMoreIndex) continue;
 
-    returnToMore = true;
-    moreOpen = false;
-    moreRequestId++;
+            var rect = cards[i].getBoundingClientRect();
+            var x = rect.left + rect.width / 2;
+            var y = rect.top + rect.height / 2;
 
-    moreScreen.style.display = "none";
+            var dx = x - currentX;
+            var dy = y - currentY;
 
-    openDetails(media, false);
-}
+            var primary;
+            var secondary;
 
-function closeMoreRow() {
-    moreOpen = false;
-    moreRequestId++;
+            if (direction === "left") {
+                if (dx >= -5) continue;
 
-    moreScreen.style.display = "none";
+                primary = Math.abs(dx);
+                secondary = Math.abs(dy);
+            } else if (direction === "right") {
+                if (dx <= 5) continue;
 
-    var appElement = document.getElementById("app");
+                primary = Math.abs(dx);
+                secondary = Math.abs(dy);
+            } else if (direction === "up") {
+                if (dy >= -5) continue;
 
-    appElement.style.display = "block";
-    appElement.scrollTop = homeReturnScrollTop;
+                primary = Math.abs(dy);
+                secondary = Math.abs(dx);
+            } else {
+                if (dy <= 5) continue;
 
-    selectedRow = moreRowIndex;
-    selected = homeReturnSelected;
-    heroSelected = false;
-    recentDeleteFocused = false;
+                primary = Math.abs(dy);
+                secondary = Math.abs(dx);
+            }
 
-    updateSelection();
-}
+            var score = primary + secondary * 2;
 
-moreScreen.addEventListener("scroll", handleMoreScroll);
+            if (score < bestScore) {
+                bestScore = score;
+                bestIndex = i;
+            }
+        }
+
+        if (bestIndex === -1) {
+            if (direction === "down") {
+                if (moreRendered < moreItems.length) {
+                    renderMoreBatch();
+                } else if (moreHasMore) {
+                    loadMorePage();
+                }
+            }
+
+            return false;
+        }
+
+        selectedMoreIndex = bestIndex;
+        updateMoreSelection();
+
+        return true;
+    }
+
+    function openMoreResult(index) {
+        var media = moreItems[index];
+
+        if (!media) return;
+
+        selectedMoreIndex = index;
+
+        returnToMore = true;
+        moreOpen = false;
+        moreRequestId++;
+        moreLoading = false;
+
+        moreScreen.style.display = "none";
+
+        openDetails(media, false);
+    }
+
+    function closeMoreRow() {
+        moreOpen = false;
+        moreRequestId++;
+
+        moreScreen.style.display = "none";
+
+        var appElement = document.getElementById("app");
+
+        appElement.style.display = "block";
+        appElement.scrollTop = homeReturnScrollTop;
+
+        selectedRow = moreRowIndex;
+        selected = homeReturnSelected;
+        heroSelected = false;
+        recentDeleteFocused = false;
+
+        updateSelection();
+    }
+
+    moreScreen.addEventListener("scroll", handleMoreScroll);
 
     function loadDigiMoviezHome() {
         dataByRow.recent = loadRecentMedia();
@@ -2084,97 +2085,97 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
         showPlayerFooter();
     }
     function updateSelection() {
-    if (lastFocusedCard) {
-        lastFocusedCard.classList.remove("active");
-        lastFocusedCard = null;
-    }
+        if (lastFocusedCard) {
+            lastFocusedCard.classList.remove("active");
+            lastFocusedCard = null;
+        }
 
-    var config = ROWS[selectedRow];
-    var container = document.getElementById(config.listId);
-    var items = dataByRow[config.key] || [];
+        var config = ROWS[selectedRow];
+        var container = document.getElementById(config.listId);
+        var items = dataByRow[config.key] || [];
 
-    var moreButton = container
-        ? container.querySelector(".more-row-link")
-        : null;
+        var moreButton = container
+            ? container.querySelector(".more-row-link")
+            : null;
 
-    if (moreButton) {
-        moreButton.classList.toggle(
-            "active",
-            !heroSelected &&
-            config.key !== "recent" &&
-            selected === items.length
-        );
-    }
+        if (moreButton) {
+            moreButton.classList.toggle(
+                "active",
+                !heroSelected &&
+                config.key !== "recent" &&
+                selected === items.length
+            );
+        }
 
-    if (!heroSelected && selected < items.length) {
-        var card = container.querySelector(
-            '.card[data-index="' + selected + '"]'
-        );
+        if (!heroSelected && selected < items.length) {
+            var card = container.querySelector(
+                '.card[data-index="' + selected + '"]'
+            );
 
-        if (card) {
-            card.classList.add("active");
+            if (card) {
+                card.classList.add("active");
 
-            var deleteButton = card.querySelector(".recent-delete-button");
+                var deleteButton = card.querySelector(".recent-delete-button");
 
-            if (deleteButton) {
-                deleteButton.classList.toggle(
-                    "focused",
-                    config.key === "recent" && recentDeleteFocused
-                );
+                if (deleteButton) {
+                    deleteButton.classList.toggle(
+                        "focused",
+                        config.key === "recent" && recentDeleteFocused
+                    );
+                }
+
+                lastFocusedCard = card;
+
+                var cardRect = card.getBoundingClientRect();
+                var containerRect = container.getBoundingClientRect();
+                var edgeSpace = container.clientWidth * 0.05;
+
+                var safeLeft = containerRect.left + edgeSpace;
+                var safeRight = containerRect.right - edgeSpace;
+
+                if (cardRect.left < safeLeft) {
+                    container.scrollLeft += cardRect.left - safeLeft;
+                } else if (cardRect.right > safeRight) {
+                    container.scrollLeft += cardRect.right - safeRight;
+                }
             }
-
-            lastFocusedCard = card;
-
-            var cardRect = card.getBoundingClientRect();
-            var containerRect = container.getBoundingClientRect();
+        } else if (
+            !heroSelected &&
+            moreButton &&
+            selected === items.length
+        ) {
+            var buttonRect = moreButton.getBoundingClientRect();
+            var listRect = container.getBoundingClientRect();
             var edgeSpace = container.clientWidth * 0.05;
 
-            var safeLeft = containerRect.left + edgeSpace;
-            var safeRight = containerRect.right - edgeSpace;
-
-            if (cardRect.left < safeLeft) {
-                container.scrollLeft += cardRect.left - safeLeft;
-            } else if (cardRect.right > safeRight) {
-                container.scrollLeft += cardRect.right - safeRight;
+            if (buttonRect.left < listRect.left + edgeSpace) {
+                container.scrollLeft +=
+                    buttonRect.left - (listRect.left + edgeSpace);
+            } else if (buttonRect.right > listRect.right - edgeSpace) {
+                container.scrollLeft +=
+                    buttonRect.right - (listRect.right - edgeSpace);
             }
         }
-    } else if (
-        !heroSelected &&
-        moreButton &&
-        selected === items.length
-    ) {
-        var buttonRect = moreButton.getBoundingClientRect();
-        var listRect = container.getBoundingClientRect();
-        var edgeSpace = container.clientWidth * 0.05;
 
-        if (buttonRect.left < listRect.left + edgeSpace) {
-            container.scrollLeft +=
-                buttonRect.left - (listRect.left + edgeSpace);
-        } else if (buttonRect.right > listRect.right - edgeSpace) {
-            container.scrollLeft +=
-                buttonRect.right - (listRect.right - edgeSpace);
+        if (
+            !detailOpen &&
+            config.key === "movies" &&
+            selected < items.length &&
+            currentMedia()
+        ) {
+            activeMedia = currentMedia();
         }
+
+        heroOpen.classList.toggle(
+            "active",
+            heroSelected && heroActionSelected === 0
+        );
+
+        searchOpenButton.classList.toggle(
+            "active",
+            heroSelected && heroActionSelected === 1
+        );
     }
-
-    if (
-        !detailOpen &&
-        config.key === "movies" &&
-        selected < items.length &&
-        currentMedia()
-    ) {
-        activeMedia = currentMedia();
-    }
-
-    heroOpen.classList.toggle(
-        "active",
-        heroSelected && heroActionSelected === 0
-    );
-
-    searchOpenButton.classList.toggle(
-        "active",
-        heroSelected && heroActionSelected === 1
-    );
-}
 
     function selectNearestInRow(targetRow) {
         var targetList = dataByRow[ROWS[targetRow].key];
@@ -2185,8 +2186,8 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
 
         var oldList = currentList();
         var ratio = oldList.length > 1
-    ? Math.min(1, selected / (oldList.length - 1))
-    : 0;
+            ? Math.min(1, selected / (oldList.length - 1))
+            : 0;
 
         selectedRow = targetRow;
 
@@ -2719,7 +2720,7 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
         return unique;
     }
 
-        function loadSeriesTrailer(media) {
+    function loadSeriesTrailer(media) {
         if (!digiMoviezSessionId) return;
 
         DigiMoviezAPI.getMovieDetail(
@@ -2994,15 +2995,15 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
 
         activeMedia = media;
         detailOpen = true;
-        
+
         media.loadTrailerOnDetails = loadTrailer !== false;
         var hasSavedProgress = Number(media.position) > 0;
         continueButton.textContent = "ادامه تماشا";
-            continueButton.style.display =
-                hasSavedProgress ? "inline-flex" : "none";
+        continueButton.style.display =
+            hasSavedProgress ? "inline-flex" : "none";
 
-            continueButton.disabled = false;
-            continueButton.style.opacity = "1";
+        continueButton.disabled = false;
+        continueButton.style.opacity = "1";
 
         detailButtonSelected = 0;
         detailFocusArea = "buttons";
@@ -3071,7 +3072,8 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
             updateSearchSelection();
 
             return;
-        }   
+        }
+
         if (returnToMore) {
             returnToMore = false;
 
@@ -3081,9 +3083,17 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
             document.getElementById("app").style.display = "none";
 
             updateMoreSelection();
+
+            if (moreRendered < moreItems.length) {
+                renderMoreBatch();
+            } else if (moreHasMore) {
+                loadMorePage();
+            }
+
             return;
         }
-                updateSelection();
+
+        updateSelection();
     }
 
     var playerFooterTimer = null;
@@ -3793,8 +3803,8 @@ moreScreen.addEventListener("scroll", handleMoreScroll);
             if (isLeft || isRight || isUp || isDown) {
                 moveMoreSelection(
                     isLeft ? "left" :
-                    isRight ? "right" :
-                    isUp ? "up" : "down"
+                        isRight ? "right" :
+                            isUp ? "up" : "down"
                 );
 
                 event.preventDefault();

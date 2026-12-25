@@ -988,7 +988,7 @@ button {
     bottom: 0;
     left: 0;
     z-index: 3;
-    padding: 25px 5% 30px;
+    padding: 25px 5% 50px;
     color: #fff;
     background: linear-gradient(
         to top,
@@ -1659,22 +1659,23 @@ button {
     justify-content: center;
     min-width: 125px;
     height: 48px;
-    margin-right: auto;
+    margin: 0 auto;
     padding: 0 19px;
-    border: 1px solid rgba(245,197,24,.35);
-    border-radius: 10px;
-    background: rgba(245,197,24,.08);
+    border: none;
+    border-radius: 0;
+    background: transparent;
     color: #ffdf57;
     font-family: inherit;
     font-size: 15px;
     font-weight: bold;
+    box-shadow: none;
 }
 
 .more-row-link.active {
-    border: 3px solid #fff;
-    background: linear-gradient(135deg, #ffdf57, #c99b00);
-    color: #171300;
-    box-shadow: 0 0 20px rgba(245,197,24,.3);
+    border: none;
+    background: transparent;
+    color: #ffffff;
+    box-shadow: none;
 }
 
 @media (max-height: 800px) {
