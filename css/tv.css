@@ -1653,19 +1653,19 @@ button {
 }
 
 .more-row-link {
-    position: absolute;
-    left: 50%;
-    transform: translateX(-50%);
     display: inline-flex;
+    flex: 0 0 auto;
+    align-self: center;
     align-items: center;
     justify-content: center;
     min-width: 125px;
     height: 48px;
+    margin: 0 0 27px 27px;
     padding: 0 19px;
     border: none;
     border-radius: 0;
     background: transparent;
-    color: #ffdf57;
+    color: #fff;
     font-family: inherit;
     font-size: 15px;
     font-weight: bold;
@@ -1676,7 +1676,7 @@ button {
 .more-row-link.active {
     border: none;
     background: transparent;
-    color: #fff;
+    color: #ffdf57;
     box-shadow: none;
 }
 
