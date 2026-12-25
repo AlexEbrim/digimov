@@ -2352,7 +2352,7 @@ var playerHlsResolution = "";
         continueButton.textContent = "در حال آماده‌سازی تریلر...";
         continueButton.disabled = true;
         continueButton.style.opacity = "0.5";
-        continueButton.style.display = "inline-flex";
+        continueButton.style.display = "none";
 
         DigiMoviezAPI.getTrailerStreamUrl(
             digiMoviezSessionId,
