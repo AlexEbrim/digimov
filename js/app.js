@@ -1435,25 +1435,7 @@ var playerHlsResolution = "";
                 hlsPlayer.on(Hls.Events.MEDIA_ATTACHED, function () {
                     hlsPlayer.loadSource(url);
                 });
-                hlsPlayer.on(Hls.Events.AUDIO_TRACKS_UPDATED, function (event, data) {
-                    console.log("[HLS AUDIO UPDATED]", data.audioTracks);
-                });
 
-                hlsPlayer.on(Hls.Events.LEVEL_LOADED, function (event, data) {
-                    var level = hlsPlayer.levels[data.level];
-
-                    console.log("[HLS LEVEL]", {
-                        level: data.level,
-                        audioCodec: level ? level.audioCodec : null,
-                        videoCodec: level ? level.videoCodec : null,
-                        audioGroupId: level ? level.audioGroupId : null,
-                        audioTracks: hlsPlayer.audioTracks.length
-                    });
-                });
-
-                hlsPlayer.on(Hls.Events.FRAG_PARSING_INIT_SEGMENT, function (event, data) {
-                    console.log("[HLS INIT SEGMENT]", data.tracks);
-                });
                 hlsPlayer.on(Hls.Events.MANIFEST_PARSED, function () {
                     var selectedLevel = playerHlsLevel;
 
@@ -1483,22 +1465,11 @@ var playerHlsResolution = "";
                     } else {
                         hlsPlayer.currentLevel = -1;
                     }
-
-                    console.log("[Bisnor HLS] Master levels:", hlsPlayer.levels);
-                    console.log("[Bisnor HLS] Selected level:", hlsPlayer.currentLevel);
-
                     playerStatus.textContent = "استریم دریافت شد؛ شروع پخش...";
                     beginPlayback();
                 });
 
                 hlsPlayer.on(Hls.Events.ERROR, function (event, data) {
-                    console.log(
-                        "[Bisnor HLS] Error:",
-                        data.type,
-                        data.details,
-                        data.fatal
-                    );
-
                     if (!data.fatal) return;
 
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
