@@ -2315,6 +2315,51 @@ var playerHlsResolution = "";
         return unique;
     }
 
+    function loadSeriesTrailer(media) {
+        if (!digiMoviezSessionId) return;
+
+        DigiMoviezAPI.getMovieDetail(
+            digiMoviezSessionId,
+            media.id,
+            function (error, detail) {
+                if (!detailOpen || activeMedia !== media) return;
+
+                if (error) {
+                    console.log("[DigiMoviez Series Detail]", error.message);
+                    setDetailTrailer(media, null);
+                    return;
+                }
+
+                console.log("[DigiMoviez Series Detail]", detail);
+                console.log("[DigiMoviez Series Trailer]", detail.trailer_url);
+
+                setDetailTrailer(media, detail);
+            }
+        );
+    }
+
+    function setDetailTrailer(media, detail) {
+        media.trailerUrl = detail && typeof detail.trailer_url === "string"
+            ? detail.trailer_url
+            : "";
+
+        if (media.trailerUrl) {
+            continueButton.textContent = "مشاهده تریلر";
+            continueButton.style.display = "inline-flex";
+            continueButton.disabled = false;
+            continueButton.style.opacity = "1";
+        } else {
+            continueButton.textContent = "ادامه تماشا";
+
+            var hasSavedProgress = Number(media.position) > 0;
+            continueButton.style.display = hasSavedProgress
+                ? "inline-flex"
+                : "none";
+        }
+
+        updateDetailsSelection();
+    }
+
     function loadMovieDetails(media) {
         movieSources = [];
         selectedMovieQualityIndex = 0;
@@ -2345,13 +2390,7 @@ var playerHlsResolution = "";
                     return;
                 }
 
-                console.log("[DigiMoviez Movie Detail]", detail);
-
-                console.log(
-                    "[DigiMoviez Movie Sources]",
-                    detail.movie_online_urls,
-                    detail.hls_online_urls
-                );
+                setDetailTrailer(media, detail);
 
                 media.sources = extractMovieSources(detail);
 
@@ -2563,12 +2602,12 @@ var playerHlsResolution = "";
             movieQualitySelector.style.display = "none";
             movieSources = [];
             seriesSelector.style.display = "block";
-
+            loadSeriesTrailer(media);    
             loadSeriesSeasons(media);
         } else {
             seriesSelector.style.display = "none";
             seriesSeasons = [];
-
+                
             loadMovieDetails(media);
         }
 
@@ -2914,6 +2953,26 @@ var playerHlsResolution = "";
         }
     }
 
+    function activateDetailButton() {
+    if (activeMedia && activeMedia.trailerUrl) {
+        playMedia(
+            activeMedia,
+            false,
+            {
+                url: activeMedia.trailerUrl,
+                label: "تریلر",
+                quality: "تریلر",
+                playable: true
+            },
+            0,
+            true
+        );
+        return;
+    }
+
+    continueWatching();
+}
+
     function pausePlayer() {
         if (!playerOpen || !playerPlaying) return;
 
@@ -2958,8 +3017,8 @@ var playerHlsResolution = "";
     }
 
 
-    function playMedia(media, useFirstSource, sourceOverride, resumePosition) {
-        if (!media || !media.sources || !media.sources.length) {
+    function playMedia(media, useFirstSource, sourceOverride, resumePosition, isTrailer) {
+        if (!media || (!sourceOverride && (!media.sources || !media.sources.length))) {
             alert("لینک پخش برای این عنوان موجود نیست.");
             return;
         }
@@ -2994,10 +3053,12 @@ var playerHlsResolution = "";
             return;
         }
 
-        currentPlaybackMedia = activeMedia || media;
+        currentPlaybackMedia = isTrailer ? null : (activeMedia || media);
         lastProgressSavedTime = 0;
 
-        rememberRecentMedia(currentPlaybackMedia);
+        if (!isTrailer) {
+            rememberRecentMedia(currentPlaybackMedia);
+        }
 
         var playerScreen = document.getElementById("player-screen");
         var playerTitle = document.getElementById("player-title");
@@ -3006,7 +3067,9 @@ var playerHlsResolution = "";
 
         playerScreen.style.display = "block";
 
-        playerTitle.textContent = media.title;
+        playerTitle.textContent = isTrailer
+            ? media.title + " - تریلر"
+            : media.title;
         playerQuality.textContent = getMovieQualityLabel(selectedSource);
 
         playerStatus.textContent = "در حال اتصال به سرور پخش...";
@@ -3553,7 +3616,7 @@ var playerHlsResolution = "";
                     event.stopPropagation();
 
                     if (hasContinue && detailButtonSelected === 0) {
-                        continueWatching();
+                        activateDetailButton();
                     } else {
                         closeDetails();
                     }
@@ -3731,7 +3794,7 @@ var playerHlsResolution = "";
     });
 
     continueButton.addEventListener("click", function () {
-        continueWatching();
+        activateDetailButton();
     });
 
     document.addEventListener("keydown", handlePlayerRemote, true);
