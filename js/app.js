@@ -422,10 +422,19 @@ var workerJobId = 0;
             0
         ))) || 0;
 
-        var rawType = String(raw.type || type || "movie").toLowerCase();
+        var rawType = String(firstValue(
+            raw,
+            ["type", "movie_type", "post_type"],
+            type || "movie"
+        )).toLowerCase();
 
+        var mediaId = firstValue(
+            raw,
+            ["post_id", "id", "movie_id", "serie_id"],
+            title
+        );
         return {
-            id: firstValue(raw, ["id", "movie_id", "serie_id"], title),
+            id: mediaId,
 
             type: (
                 rawType.indexOf("serie") !== -1 ||
