@@ -1205,117 +1205,128 @@ function hideMoreLoadingCard() {
     }
 
     function updateMoreSelection() {
-        var cards = moreResultsContainer.querySelectorAll(".card");
+    var cards = moreResultsContainer.querySelectorAll(".card[data-index]");
+    var selectedCard = null;
 
-        for (var i = 0; i < cards.length; i++) {
-            cards[i].classList.toggle(
-                "active",
-                i === selectedMoreIndex
-            );
-        }
+    for (var i = 0; i < cards.length; i++) {
+        var cardIndex = Number(cards[i].getAttribute("data-index"));
+        var isSelected = cardIndex === selectedMoreIndex;
 
-        var selectedCard = cards[selectedMoreIndex];
+        cards[i].classList.toggle("active", isSelected);
 
-        if (selectedCard) {
-            var screenRect = moreScreen.getBoundingClientRect();
-            var cardRect = selectedCard.getBoundingClientRect();
-
-            if (cardRect.bottom > screenRect.bottom - 65) {
-                moreScreen.scrollTop +=
-                    cardRect.bottom - (screenRect.bottom - 65);
-            } else if (cardRect.top < screenRect.top + 25) {
-                moreScreen.scrollTop -=
-                    screenRect.top + 25 - cardRect.top;
-            }
-        }
-
-        if (
-            selectedMoreIndex >= moreRendered - 5 &&
-            moreRendered < moreItems.length
-        ) {
-            renderMoreBatch();
-        } else if (
-            selectedMoreIndex >= moreRendered - 3 &&
-            moreRendered === moreItems.length &&
-            moreHasMore
-        ) {
-            loadMorePage();
+        if (isSelected) {
+            selectedCard = cards[i];
         }
     }
+
+    if (selectedCard) {
+        var screenRect = moreScreen.getBoundingClientRect();
+        var cardRect = selectedCard.getBoundingClientRect();
+
+        if (cardRect.bottom > screenRect.bottom - 65) {
+            moreScreen.scrollTop +=
+                cardRect.bottom - (screenRect.bottom - 65);
+        } else if (cardRect.top < screenRect.top + 25) {
+            moreScreen.scrollTop -=
+                screenRect.top + 25 - cardRect.top;
+        }
+    }
+
+    if (
+        selectedMoreIndex >= moreRendered - 5 &&
+        moreRendered < moreItems.length
+    ) {
+        renderMoreBatch();
+    } else if (
+        selectedMoreIndex >= moreRendered - 3 &&
+        moreRendered === moreItems.length &&
+        moreHasMore
+    ) {
+        loadMorePage();
+    }
+}
 
     function moveMoreSelection(direction) {
-        var cards = moreResultsContainer.querySelectorAll(".card");
-        var currentCard = cards[selectedMoreIndex];
+    var cards = moreResultsContainer.querySelectorAll(".card[data-index]");
+    var currentCard = null;
 
-        if (!currentCard) return false;
-
-        var currentRect = currentCard.getBoundingClientRect();
-        var currentX = currentRect.left + currentRect.width / 2;
-        var currentY = currentRect.top + currentRect.height / 2;
-
-        var bestIndex = -1;
-        var bestScore = Infinity;
-
-        for (var i = 0; i < cards.length; i++) {
-            if (i === selectedMoreIndex) continue;
-
-            var rect = cards[i].getBoundingClientRect();
-            var x = rect.left + rect.width / 2;
-            var y = rect.top + rect.height / 2;
-
-            var dx = x - currentX;
-            var dy = y - currentY;
-
-            var primary;
-            var secondary;
-
-            if (direction === "left") {
-                if (dx >= -5) continue;
-
-                primary = Math.abs(dx);
-                secondary = Math.abs(dy);
-            } else if (direction === "right") {
-                if (dx <= 5) continue;
-
-                primary = Math.abs(dx);
-                secondary = Math.abs(dy);
-            } else if (direction === "up") {
-                if (dy >= -5) continue;
-
-                primary = Math.abs(dy);
-                secondary = Math.abs(dx);
-            } else {
-                if (dy <= 5) continue;
-
-                primary = Math.abs(dy);
-                secondary = Math.abs(dx);
-            }
-
-            var score = primary + secondary * 2;
-
-            if (score < bestScore) {
-                bestScore = score;
-                bestIndex = i;
-            }
+    for (var i = 0; i < cards.length; i++) {
+        if (Number(cards[i].getAttribute("data-index")) === selectedMoreIndex) {
+            currentCard = cards[i];
+            break;
         }
-
-        if (bestIndex === -1) {
-            if (direction === "down") {
-                if (moreRendered < moreItems.length) {
-                    renderMoreBatch();
-                } else if (moreHasMore) {
-                    loadMorePage();
-                }
-            }
-
-            return false;
-        }
-
-        selectedMoreIndex = bestIndex;
-        updateMoreSelection();
-
-        return true;
     }
+
+    if (!currentCard) {
+        console.log("[DigiMoviez More] Selected card not found:", selectedMoreIndex);
+        return false;
+    }
+
+    var currentRect = currentCard.getBoundingClientRect();
+    var currentX = currentRect.left + currentRect.width / 2;
+    var currentY = currentRect.top + currentRect.height / 2;
+
+    var bestIndex = -1;
+    var bestScore = Infinity;
+
+    for (var i = 0; i < cards.length; i++) {
+        var cardIndex = Number(cards[i].getAttribute("data-index"));
+
+        if (cardIndex === selectedMoreIndex) continue;
+
+        var rect = cards[i].getBoundingClientRect();
+        var x = rect.left + rect.width / 2;
+        var y = rect.top + rect.height / 2;
+
+        var dx = x - currentX;
+        var dy = y - currentY;
+
+        var primary;
+        var secondary;
+
+        if (direction === "left") {
+            if (dx >= -5) continue;
+            primary = Math.abs(dx);
+            secondary = Math.abs(dy);
+        } else if (direction === "right") {
+            if (dx <= 5) continue;
+            primary = Math.abs(dx);
+            secondary = Math.abs(dy);
+        } else if (direction === "up") {
+            if (dy >= -5) continue;
+            primary = Math.abs(dy);
+            secondary = Math.abs(dx);
+        } else {
+            if (dy <= 5) continue;
+            primary = Math.abs(dy);
+            secondary = Math.abs(dx);
+        }
+
+        var score = primary + secondary * 2;
+
+        if (score < bestScore) {
+            bestScore = score;
+            bestIndex = cardIndex;
+        }
+    }
+
+    if (bestIndex === -1) {
+        if (direction === "down") {
+            if (moreRendered < moreItems.length) {
+                renderMoreBatch();
+            } else if (moreHasMore) {
+                loadMorePage();
+            }
+        }
+
+        return false;
+    }
+
+    selectedMoreIndex = bestIndex;
+    updateMoreSelection();
+
+    return true;
+}
 
 function openMoreResult(index) {
     var media = moreItems[index];
