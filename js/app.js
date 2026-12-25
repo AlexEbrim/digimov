@@ -1600,7 +1600,7 @@ function startBrowserPlayback(url, startPosition, mode) {
                 updatePlayerControls();
             });
 
-            playerStatus.textContent = "در حال دریافت استریم HLS...";
+            playerStatus.textContent = "در حال دریافت ...";
             hlsPlayer.attachMedia(video);
 
         } catch (e) {

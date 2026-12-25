@@ -1508,3 +1508,15 @@ button {
     border-radius: 200px !important;
     box-sizing: border-box !important;
 }
+
+#details #back-button {
+    border: 1px solid rgba(255,255,255,.12);
+    color: #fff !important;
+}
+
+#details #back-button.active {
+    background: linear-gradient(135deg, #ff5050, #fa3131) !important;
+    color: #fff !important;
+    border-color: #ffa5a5 !important;
+    box-shadow: 0 0 25px rgb(235 84 84 / 40%) !important;
+}
