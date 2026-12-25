@@ -2980,24 +2980,25 @@ var playerHlsResolution = "";
     }
 
     function activateDetailButton() {
-    if (activeMedia && activeMedia.trailerUrl) {
-        playMedia(
-            activeMedia,
-            false,
-            {
-                url: activeMedia.trailerUrl,
-                label: "تریلر",
-                quality: "تریلر",
-                playable: true
-            },
-            0,
-            true
-        );
-        return;
-    }
+        if (activeMedia && activeMedia.trailerUrl) {
+            playMedia(
+                activeMedia,
+                false,
+                {
+                    url: activeMedia.trailerUrl,
+                    label: "تریلر",
+                    quality: "",
+                    display_label: "تریلر",
+                    playable: true
+                },
+                0,
+                true
+            );
+            return;
+        }
 
-    continueWatching();
-}
+        continueWatching();
+    }
 
     function pausePlayer() {
         if (!playerOpen || !playerPlaying) return;
