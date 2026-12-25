@@ -84,66 +84,75 @@
         }
     }
 
-    function createScreen() {
-        overlay = document.createElement("div");
-        overlay.id = "digimoviez-login-screen";
+    
+function createScreen() {
+    overlay = document.createElement("div");
+    overlay.id = "digimoviez-login-screen";
 
-        overlay.style.cssText =
-            "position:fixed;inset:0;z-index:99999;" +
-            "display:flex;align-items:center;justify-content:center;" +
-            "background:radial-gradient(circle at center,#25243b,#080910 75%);" +
-            "direction:rtl;color:#fff;font-family:Vazirmatn,Arial,sans-serif;";
+    overlay.style.cssText =
+    "position:fixed;inset:0;z-index:99999;" +
+    "display:flex;align-items:center;justify-content:center;" +
+    "box-sizing:border-box;padding:20px;" +
+    "background:radial-gradient(circle at center,#25243b,#080910 75%);" +
+    "direction:rtl;color:#fff;font-family:Vazirmatn,Arial,sans-serif;";
 
-        var panel = document.createElement("div");
+    var panel = document.createElement("div");
 
-        panel.style.cssText =
-            "width:480px;max-width:85vw;padding:35px;text-align:center;" +
-            "border:1px solid rgba(255,255,255,.12);" +
-            "border-radius:22px;background:rgba(20,21,36,.94);" +
-            "box-shadow:0 20px 70px rgba(0,0,0,.45);";
+   panel.style.cssText =
+    "width:480px;max-width:85vw;max-height:90vh;" +
+    "padding:25px;box-sizing:border-box;" +
+    "display:flex;flex-direction:column;align-items:center;justify-content:center;" +
+    "overflow-y:auto;text-align:center;" +
+    "border:1px solid rgba(255,255,255,.12);" +
+    "border-radius:22px;background:rgba(20,21,36,.94);" +
+    "box-shadow:0 20px 70px rgba(0,0,0,.45);";
 
-        var title = document.createElement("h1");
-        title.textContent = "DIGIMOVIEZ";
-        title.style.cssText = "font-size:30px;margin:0 0 12px;";
+    var title = document.createElement("h1");
+    title.textContent = "DIGIMOVIEZ";
+    title.style.cssText =
+        "font-size:30px;margin:0 0 12px;color:#ffdf57;";
 
-        var description = document.createElement("p");
-        description.textContent = "برای ورود، QR Code را با گوشی اسکن کنید.";
-        description.style.cssText =
-            "font-size:17px;color:#c5c4d2;margin-bottom:25px;";
+    var description = document.createElement("p");
+    description.textContent = "برای ورود، QR Code را با گوشی اسکن کنید.";
+    description.style.cssText =
+        "font-size:17px;color:#e5dfc9;margin-bottom:25px;";
 
-        qrContainer = document.createElement("div");
-        qrContainer.style.cssText =
-            "width:240px;height:240px;margin:0 auto 22px;" +
-            "padding:10px;background:#fff;border-radius:12px;" +
-            "display:flex;align-items:center;justify-content:center;";
+    qrContainer = document.createElement("div");
+    qrContainer.style.cssText =
+    "width:240px;height:240px;min-width:240px;min-height:240px;" +
+    "box-sizing:border-box;flex-shrink:0;align-self:center;" +
+    "margin:0 auto 22px;padding:10px;" +
+    "background:#fff;border-radius:12px;" +
+    "display:flex;align-items:center;justify-content:center;";
 
-        timerElement = document.createElement("div");
-        timerElement.style.cssText =
-            "font-size:15px;color:#b6a5ff;margin:12px 0;";
+    timerElement = document.createElement("div");
+    timerElement.style.cssText =
+        "font-size:15px;color:#ffdf57;margin:12px 0;";
 
-        statusElement = document.createElement("div");
-        statusElement.style.cssText =
-            "min-height:55px;font-size:15px;line-height:2;color:#ddd;";
+    statusElement = document.createElement("div");
+    statusElement.style.cssText =
+        "min-height:55px;font-size:15px;line-height:2;color:#ddd;";
 
-        var refresh = document.createElement("button");
-        refresh.textContent = "دریافت QR جدید";
-        refresh.style.cssText =
-            "margin-top:15px;padding:13px 28px;border:0;" +
-            "border-radius:30px;background:#7054eb;color:#fff;" +
-            "font-size:16px;font-family:inherit;";
+    var refresh = document.createElement("button");
+    refresh.textContent = "دریافت QR جدید";
+    refresh.style.cssText =
+    "margin-top:15px;padding:13px 28px;border:0;" +
+    "border-radius:30px;background:linear-gradient(135deg,rgb(241 197 9),rgb(201,155,0));" +
+    "color:rgb(255 255 255);font-size:16px;font-weight:bold;font-family:inherit;";
 
-        refresh.onclick = createQr;
+    refresh.onclick = createQr;
 
-        panel.appendChild(title);
-        panel.appendChild(description);
-        panel.appendChild(qrContainer);
-        panel.appendChild(timerElement);
-        panel.appendChild(statusElement);
-        panel.appendChild(refresh);
+    panel.appendChild(title);
+    panel.appendChild(description);
+    panel.appendChild(qrContainer);
+    panel.appendChild(timerElement);
+    panel.appendChild(statusElement);
+    panel.appendChild(refresh);
 
-        overlay.appendChild(panel);
-        document.body.appendChild(overlay);
-    }
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+}
+
 
     function renderQr(url) {
         while (qrContainer.firstChild) {
