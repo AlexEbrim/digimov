@@ -1023,6 +1023,13 @@ function loadRecentMedia() {
 
         updateMoreSelection();
         updateMoreStatus();
+        if (
+            moreHasMore &&
+            !moreLoading &&
+            moreItems.length - moreRendered <= 30
+        ) {
+            loadMorePage();
+        }
     }
 
     function updateMoreStatus() {
@@ -1101,7 +1108,7 @@ function loadRecentMedia() {
             moreScreen.scrollTop -
             moreScreen.clientHeight;
 
-        if (remaining > 280) return;
+        if (remaining > 900) return;
 
         if (moreRendered < moreItems.length) {
             renderMoreBatch();
