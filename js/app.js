@@ -3072,7 +3072,12 @@ function loadDigiMoviezHome() {
 
     function openDetails(media, loadTrailer) {
         media = media || currentMedia();
-
+        console.log("[SEARCH DETAIL DEBUG]", {
+    id: media.id,
+    type: media.type,
+    title: media.title,
+    media: media
+});
         if (!media) return;
 
         activeMedia = media;

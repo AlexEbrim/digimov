@@ -36,7 +36,7 @@
 
         xhr.open("POST", API_BASE + "adv_search_movies", true);
         xhr.withCredentials = true;
-        xhr.timeout = 25000;
+        xhr.timeout = 3000;
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.setRequestHeader("Accept", "application/json");
 
@@ -122,7 +122,7 @@
 
         xhr.open("GET", url, true);
         xhr.withCredentials = true;
-        xhr.timeout = 35000;
+        xhr.timeout = 3000;
 
         xhr.setRequestHeader("X-Session-ID", sessionId);
         xhr.setRequestHeader("Accept", "application/json");
@@ -219,7 +219,7 @@
 
         xhr.open("GET", SESSION_BASE + "subscription", true);
         xhr.withCredentials = true;
-        xhr.timeout = 25000;
+        xhr.timeout = 10000;
         xhr.setRequestHeader("X-Session-ID", sessionId);
 
         xhr.onload = function () {
