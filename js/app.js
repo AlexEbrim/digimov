@@ -2315,7 +2315,7 @@ var playerHlsResolution = "";
         return unique;
     }
 
-    function loadSeriesTrailer(media) {
+        function loadSeriesTrailer(media) {
         if (!digiMoviezSessionId) return;
 
         DigiMoviezAPI.getMovieDetail(
@@ -2331,8 +2331,6 @@ var playerHlsResolution = "";
                 }
 
                 console.log("[DigiMoviez Series Detail]", detail);
-                console.log("[DigiMoviez Series Trailer]", detail.trailer_url);
-
                 setDetailTrailer(media);
             }
         );
@@ -2383,47 +2381,6 @@ var playerHlsResolution = "";
                 continueButton.style.display = "inline-flex";
 
                 console.log("[TRAILER PARSE READY]", streamUrl);
-                updateDetailsSelection();
-            }
-        );
-    }
-
-        continueButton.textContent = "در حال آماده‌سازی تریلر...";
-        continueButton.disabled = true;
-        continueButton.style.opacity = "0.5";
-        continueButton.style.display = "inline-flex";
-
-        DigiMoviezAPI.getTrailerStreamUrl(
-            digiMoviezSessionId,
-            originalTrailerUrl,
-            function (error, streamUrl) {
-                if (!detailOpen || activeMedia !== media) return;
-
-                if (error) {
-                    console.log("[TRAILER PROXY ERROR]", error.message);
-
-                    media.trailerUrl = "";
-                    continueButton.textContent = "ادامه تماشا";
-                    continueButton.disabled = false;
-                    continueButton.style.opacity = "1";
-                    continueButton.style.display =
-                        Number(media.position) > 0
-                            ? "inline-flex"
-                            : "none";
-
-                    updateDetailsSelection();
-                    return;
-                }
-
-                media.trailerUrl = streamUrl;
-
-                continueButton.textContent = "مشاهده تریلر";
-                continueButton.disabled = false;
-                continueButton.style.opacity = "1";
-                continueButton.style.display = "inline-flex";
-
-                console.log("[TRAILER PROXY READY]", streamUrl);
-
                 updateDetailsSelection();
             }
         );
