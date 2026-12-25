@@ -6,7 +6,8 @@ import secrets
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
-
+import os
+import tempfile
 import requests
 
 
@@ -18,11 +19,135 @@ LOGIN_URL = BASE_URL + "/account/login/"
 AJAX_URL = BASE_URL + "/wp-admin/admin-ajax.php"
 DASHBOARD_URL = BASE_URL + "/dashboard/"
 
-SESSION_TTL = 7200
-
 sessions = {}
 sessions_lock = threading.Lock()
+SESSION_TTL = 30 * 24 * 60 * 60
 
+SESSION_FILE = "/opt/digimoviez-session/sessions.json"
+
+USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+
+def save_sessions():
+    try:
+        records = []
+
+        with sessions_lock:
+            for session_id, item in sessions.items():
+                if not item.get("logged_in"):
+                    continue
+
+                cookies = []
+
+                for cookie in item["http"].cookies:
+                    cookies.append({
+                        "name": cookie.name,
+                        "value": cookie.value,
+                        "domain": cookie.domain,
+                        "path": cookie.path,
+                        "secure": cookie.secure,
+                        "expires": cookie.expires,
+                        "rest": cookie._rest
+                    })
+
+                records.append({
+                    "session_id": session_id,
+                    "cookies": cookies,
+                    "created_at": item["created_at"],
+                    "last_used": item["last_used"],
+                    "logged_at": item.get("logged_at", time.time())
+                })
+
+        directory = os.path.dirname(SESSION_FILE)
+        os.makedirs(directory, exist_ok=True)
+
+        fd, temp_path = tempfile.mkstemp(
+            prefix="sessions_",
+            suffix=".tmp",
+            dir=directory
+        )
+
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as file:
+                json.dump(records, file, ensure_ascii=False)
+
+            os.chmod(temp_path, 0o600)
+            os.replace(temp_path, SESSION_FILE)
+            os.chmod(SESSION_FILE, 0o600)
+
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+
+        print("[SESSION] Saved", len(records), "sessions")
+
+    except Exception as exc:
+        print("[SESSION SAVE ERROR]", repr(exc))
+
+
+def load_sessions():
+    if not os.path.exists(SESSION_FILE):
+        print("[SESSION] No saved sessions")
+        return
+
+    try:
+        with open(SESSION_FILE, "r", encoding="utf-8") as file:
+            records = json.load(file)
+
+        restored = 0
+        now = time.time()
+
+        for record in records:
+            session_id = record.get("session_id")
+            created_at = float(record.get("created_at", 0))
+            last_used = float(record.get("last_used", created_at))
+
+            if not session_id:
+                continue
+
+            if now - last_used > SESSION_TTL:
+                continue
+
+            upstream = requests.Session()
+
+            upstream.headers.update({
+                "User-Agent": USER_AGENT,
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            })
+
+            for cookie in record.get("cookies", []):
+                try:
+                    upstream.cookies.set(
+                        cookie["name"],
+                        cookie["value"],
+                        domain=cookie.get("domain") or None,
+                        path=cookie.get("path") or "/",
+                        secure=cookie.get("secure", False),
+                        expires=cookie.get("expires"),
+                        rest=cookie.get("rest") or {}
+                    )
+                except Exception as exc:
+                    print("[COOKIE RESTORE ERROR]", repr(exc))
+
+            if not list(upstream.cookies):
+                continue
+
+            sessions[session_id] = {
+                "http": upstream,
+                "nonce": None,
+                "qr_token": None,
+                "qr_url": None,
+                "created_at": created_at,
+                "last_used": last_used,
+                "logged_at": record.get("logged_at", last_used),
+                "logged_in": True
+            }
+
+            restored += 1
+
+        print("[SESSION] Restored", restored, "sessions")
+
+    except Exception as exc:
+        print("[SESSION LOAD ERROR]", repr(exc))
 
 def extract_nonce(html):
     patterns = [
@@ -46,7 +171,7 @@ def get_session(session_id):
         if not item:
             return None
 
-        if time.time() - item["created_at"] > SESSION_TTL:
+        if time.time() - item["last_used"] > SESSION_TTL:
             del sessions[session_id]
             return None
 
@@ -344,7 +469,9 @@ class Handler(BaseHTTPRequestHandler):
             if status == "logged_in":
                 item["logged_in"] = True
                 item["logged_at"] = time.time()
+                item["last_used"] = time.time()
 
+                save_sessions()
                 print("[QR] Login confirmed")
 
                 json_response(self, 200, {
@@ -641,8 +768,11 @@ def cleanup_sessions():
         if expired:
             print("[CLEANUP] Removed", len(expired), "expired sessions")
 
+        save_sessions()
 
 if __name__ == "__main__":
+    load_sessions()
+
     threading.Thread(
         target=cleanup_sessions,
         daemon=True
@@ -651,4 +781,11 @@ if __name__ == "__main__":
     print("DigiMoviez session service starting on", HOST, PORT)
 
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    server.serve_forever()
+
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("[SERVER] Shutting down...")
+    finally:
+        save_sessions()
+        server.server_close()
