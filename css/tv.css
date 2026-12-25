@@ -1307,3 +1307,158 @@ button {
     background: #e50914;
     box-shadow: 0 0 18px rgba(229,9,20,.75);
 }
+
+
+/* =========================================================
+   DIGIMOVIEZ GOLD THEME
+   ========================================================= */
+
+:root {
+    --gold: #f5c518;
+    --gold-light: #ffdf57;
+    --gold-dark: #c99b00;
+    --gold-glow: rgba(245,197,24,.35);
+}
+
+#app {
+    background: #080808;
+    background-image: radial-gradient(ellipse at 85% 0%, rgba(245,197,24,.08), transparent 40%), linear-gradient(180deg, #101010 0%, #080808 100%);
+}
+
+.home-header {
+    background: linear-gradient(180deg, #101010 0%, rgba(12,12,12,.96) 100%);
+    border-bottom-color: rgba(245,197,24,.12);
+}
+
+.home-brand-mark,
+.brand-mark {
+    background: linear-gradient(145deg, #ffdf57, #c99b00);
+    color: #171300;
+    box-shadow: 0 6px 25px rgba(245,197,24,.22);
+}
+
+.home-brand-caption,
+.home-header-caption {
+    color: #aaa28a;
+}
+
+.hero-label {
+    border-color: rgba(245,197,24,.4);
+    background: rgba(245,197,24,.12);
+    color: var(--gold-light);
+}
+
+.primary-btn,
+#hero #hero-open,
+#details button,
+#details #continue-button,
+#search-form button {
+    background: linear-gradient(135deg, #ffdf57, #c99b00);
+    color: #171300;
+    box-shadow: 0 7px 22px rgba(245,197,24,.2);
+}
+
+#hero .primary-btn {
+    background: rgba(255,255,255,.08);
+    color: #fff;
+}
+
+#hero #hero-open {
+    background: linear-gradient(135deg, #ffd318, #c99b00);
+    color: #ffffff;
+}
+
+.section-heading::before,
+.search-content h2::before {
+    background: linear-gradient(180deg, #ffdf57, #c99b00);
+}
+
+.section-title {
+    color: #fff8dc;
+}
+
+.card.active,
+#search-results .card.active {
+    border: 2px solid var(--gold);
+    box-shadow: 0 0 0 2px rgba(245,197,24,.2), 0 8px 22px rgba(245,197,24,.25);
+}
+
+.card-rating {
+    color: var(--gold-light);
+}
+
+#details {
+    background: #080808;
+}
+
+.detail-label,
+.selector-heading {
+    color: var(--gold-light);
+}
+
+.detail-meta .rating {
+    border-color: rgba(245,197,24,.3);
+    background: rgba(245,197,24,.1);
+    color: var(--gold-light);
+}
+
+.series-selector,
+#movie-quality-selector {
+    border-color: rgba(245,197,24,.25);
+    background: rgba(25,22,10,.35);
+}
+
+.selector-item.active {
+    border-color: rgba(245,197,24,.65);
+    background: rgba(245,197,24,.13);
+    color: #fff4c2;
+}
+
+.selector-item.focused {
+    border: 2px solid var(--gold-light);
+    background: linear-gradient(135deg, #ffdf57, #c99b00);
+    color: #171300;
+    box-shadow: 0 0 22px var(--gold-glow);
+}
+
+#details button.active,
+#details #continue-button.active {
+    outline-color: #fff;
+    box-shadow: 0 0 25px var(--gold-glow);
+}
+
+#details #back-button.active {
+    border-color: var(--gold-light);
+    outline-color: var(--gold-light);
+    background: linear-gradient(135deg, #ffdf57, #c99b00);
+    color: #171300;
+    box-shadow: 0 0 25px var(--gold-glow);
+}
+
+#search-screen {
+    background: radial-gradient(ellipse at 85% 0%, rgba(245,197,24,.09), transparent 42%), linear-gradient(180deg, #101010 0%, #080808 100%);
+}
+
+#search-input:focus {
+    border-color: var(--gold);
+    background: #15130a;
+    box-shadow: 0 0 0 3px rgba(245,197,24,.15);
+}
+
+.recent-delete-button.focused {
+    border-color: var(--gold-light);
+    background: linear-gradient(135deg, #ffdf57, #c99b00);
+    box-shadow: 0 0 18px var(--gold-glow);
+}
+
+#player-quality {
+    color: var(--gold-light);
+}
+
+#player-seekbar-progress {
+    background: linear-gradient(90deg, #c99b00, #ffdf57);
+}
+
+#status {
+    color: var(--gold-light);
+}

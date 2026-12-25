@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<widget id="http://bisnor.app/tizen/BisnorCinema" version="5.5.0" viewmodes="fullscreen" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">
+<widget id="DigiCinema" version="1.0.0" viewmodes="fullscreen" xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets">
     <access origin="*" subdomains="true"/>
     <access origin="http://192.168.100.254:8787"/>
-    <icon src="assets/logo.png"/>
+    <icon src="assets/flogo.png"/>
     <name>دیجی سینما</name>
     <tizen:app-control>
         <tizen:src name="index.html"/>
