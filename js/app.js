@@ -2542,6 +2542,16 @@ var workerJobId = 0;
                     subtitleData.cues.sort(function (a, b) {
                         return a.start - b.start;
                     });
+                    
+                    if (!subtitleOverlayTimer) {
+                        subtitleOverlayTimer = setInterval(function () {
+                            if (!playerOpen || playerEngine !== "hls") return;
+
+                            updateSubtitleOverlay(
+                                getPlayerCurrentTime() / 1000
+                            );
+                        }, 200);
+                    }
 
                     updateSubtitleOverlay(
                         getPlayerCurrentTime() / 1000
