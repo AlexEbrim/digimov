@@ -125,6 +125,7 @@ try {
     var recentStorageKey = "bisnor-tv-recently-played";
     var currentPlaybackMedia = null;
     var lastProgressSavedTime = 0;
+    var digiMoviezSessionId = "";
     var seriesSeasons = [];
     var selectedSeasonIndex = 0;
     var selectedQualityIndex = 0;
@@ -590,6 +591,7 @@ try {
     }
 
     
+
 function continueWatching() {
     if (!activeMedia || continueButton.disabled) return;
 
@@ -601,57 +603,37 @@ function continueWatching() {
     }
 
     if (activeMedia.type === "serie") {
-        var savedSeasonIndex = 0;
+        var seasonIndex = 0;
 
         for (var s = 0; s < seriesSeasons.length; s++) {
             if (seriesSeasons[s].title === activeMedia.lastSeasonTitle) {
-                savedSeasonIndex = s;
+                seasonIndex = s;
                 break;
             }
         }
 
-        var season = seriesSeasons[savedSeasonIndex];
+        var season = seriesSeasons[seasonIndex];
 
         if (!season || !season.qualities.length) {
             alert("فصل ذخیره‌شده پیدا نشد.");
             return;
         }
 
-        // کیفیت فعلی انتخاب‌شده را نگه می‌داریم.
-        var currentSeason = seriesSeasons[selectedSeasonIndex];
-        var currentQuality = currentSeason &&
-            currentSeason.qualities[selectedQualityIndex];
+        var qualityIndex = 0;
 
-        var qualityIndex = -1;
-
-        // کیفیت انتخاب‌شده را در فصل قسمت قبلی پیدا می‌کنیم.
-        if (currentQuality) {
-            for (var q = 0; q < season.qualities.length; q++) {
-                if (season.qualities[q].title === currentQuality.title) {
-                    qualityIndex = q;
-                    break;
-                }
+        for (var q = 0; q < season.qualities.length; q++) {
+            if (season.qualities[q].title === activeMedia.lastQualityTitle) {
+                qualityIndex = q;
+                break;
             }
-        }
-
-        // اگر کیفیت انتخاب‌شده پیدا نشد، کیفیت قبلی را استفاده می‌کنیم.
-        if (qualityIndex === -1) {
-            for (var q = 0; q < season.qualities.length; q++) {
-                if (season.qualities[q].title === activeMedia.lastQualityTitle) {
-                    qualityIndex = q;
-                    break;
-                }
-            }
-        }
-
-        if (qualityIndex === -1) {
-            qualityIndex = Math.min(selectedQualityIndex, season.qualities.length - 1);
         }
 
         var quality = season.qualities[qualityIndex];
-        var episodeIndex = -1;
+        var episodeIndex = Math.max(
+            0,
+            Number(activeMedia.lastEpisodeIndex) || 0
+        );
 
-        // قسمت آخرین پخش را در کیفیت جدید پیدا می‌کنیم.
         if (activeMedia.lastEpisodeTitle) {
             for (var e = 0; e < quality.episodes.length; e++) {
                 if (quality.episodes[e].title === activeMedia.lastEpisodeTitle) {
@@ -661,32 +643,18 @@ function continueWatching() {
             }
         }
 
-        // اگر عنوان قسمت متفاوت بود، از اندیس ذخیره‌شده استفاده می‌کنیم.
-        if (episodeIndex === -1) {
-            episodeIndex = Math.min(
-                Number(activeMedia.lastEpisodeIndex) || 0,
-                Math.max(0, quality.episodes.length - 1)
-            );
-        }
-
-        var episode = quality.episodes[episodeIndex];
-
-        if (!episode || !episode.sources || !episode.sources.length) {
-            alert("لینک قسمت ذخیره‌شده در این کیفیت موجود نیست.");
+        if (!quality.episodes[episodeIndex]) {
+            alert("قسمت ذخیره‌شده پیدا نشد.");
             return;
         }
 
-        // اندیس‌های پخش را روی قسمت قبلی و کیفیت جدید تنظیم می‌کنیم.
-        selectedSeasonIndex = savedSeasonIndex;
-        selectedQualityIndex = qualityIndex;
-        selectedEpisodeIndex = episodeIndex;
+        playSeriesEpisode(
+            seasonIndex,
+            qualityIndex,
+            episodeIndex,
+            position
+        );
 
-        var episodeMedia = {
-            title: activeMedia.title + " - " + (episode.title || ""),
-            sources: episode.sources
-        };
-
-        playMedia(episodeMedia, true, null, position);
         return;
     }
 
@@ -699,6 +667,7 @@ function continueWatching() {
 
     playMedia(activeMedia, false, source, position);
 }
+
 
 
     function showBanner(media, animate) {
@@ -1529,197 +1498,254 @@ function continueWatching() {
         return true;
     }
 
-    function loadSeriesSeasons(media) {
-        seriesSeasons = [];
-        selectedSeasonIndex = 0;
-        selectedQualityIndex = 0;
-        selectedEpisodeIndex = 0;
 
-        seasonList.innerHTML = "";
-        qualityList.innerHTML = "";
-        episodeList.innerHTML = "";
+function playSeriesEpisode(seasonIndex, qualityIndex, episodeIndex, resumePosition) {
+    var season = seriesSeasons[seasonIndex];
+    var quality = season && season.qualities[qualityIndex];
+    var episode = quality && quality.episodes[episodeIndex];
 
-        seriesSelector.style.display = "block";
+    if (!season || !quality || !episode) {
+        alert("اطلاعات قسمت انتخاب‌شده معتبر نیست.");
+        return;
+    }
 
-        seasonList.textContent = "در حال دریافت فصل‌ها...";
-        qualityList.textContent = "ابتدا یک فصل انتخاب کنید.";
-        episodeList.textContent = "ابتدا کیفیت را انتخاب کنید.";
+    if (!digiMoviezSessionId) {
+        alert("نشست ورود معتبر نیست.");
+        return;
+    }
 
-        var endpoint = "/api/season/by/serie/" + media.id + "/" + API_KEY + "/";
+    selectedSeasonIndex = seasonIndex;
+    selectedQualityIndex = qualityIndex;
+    selectedEpisodeIndex = episodeIndex;
 
-        fetchEndpoint(endpoint, function (error, raw) {
-            if (!detailOpen || activeMedia !== media) return;
+    activeMedia.lastSeasonTitle = season.title;
+    activeMedia.lastQualityTitle = quality.title;
+    activeMedia.lastEpisodeTitle = episode.title;
+    activeMedia.lastEpisodeIndex = episodeIndex;
 
-            if (error) {
-                seasonList.textContent = "دریافت فصل‌ها ناموفق بود.";
-                return;
+    updateSeriesFocus();
+
+    var statusElement = document.getElementById("status");
+    if (statusElement) {
+        statusElement.textContent = "در حال دریافت لینک پخش قسمت...";
+    }
+
+    var url = "http://138.124.53.174/digimoviez-session/play" +
+        "?post_id=" + encodeURIComponent(activeMedia.id) +
+        "&season_key=" + encodeURIComponent(quality.seasonKey) +
+        "&episode=" + encodeURIComponent(episodeIndex + 1) +
+        "&quality_index=" + encodeURIComponent(quality.qualityIndex);
+
+    var xhr = new XMLHttpRequest();
+
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("X-Session-ID", digiMoviezSessionId);
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.timeout = 35000;
+
+    xhr.onload = function () {
+        if (statusElement) statusElement.textContent = "";
+
+        var response;
+
+        try {
+            response = JSON.parse(xhr.responseText);
+        } catch (e) {
+            alert("پاسخ لینک پخش معتبر نیست.");
+            return;
+        }
+
+        if (xhr.status < 200 || xhr.status >= 300 ||
+            !response || response.success !== true) {
+            alert(
+                response && response.error
+                    ? response.error
+                    : "دریافت لینک پخش ناموفق بود."
+            );
+            return;
+        }
+
+        var rawSources = response.sources || [];
+        var sources = [];
+
+        for (var i = 0; i < rawSources.length; i++) {
+            var rawSource = rawSources[i];
+            var sourceUrl = rawSource.url || rawSource.file || "";
+
+            if (!sourceUrl) continue;
+
+            sources.push({
+                url: sourceUrl,
+                label: rawSource.label || rawSource.quality || quality.title,
+                quality: rawSource.quality || rawSource.label || quality.title
+            });
+        }
+
+        if (!sources.length) {
+            alert("لینک قابل پخش برای این قسمت پیدا نشد.");
+            return;
+        }
+
+        var episodeMedia = {
+            title: activeMedia.title + " - " + (response.title || episode.title),
+            sources: sources
+        };
+
+        playMedia(episodeMedia, true, null, resumePosition || 0);
+    };
+
+    xhr.onerror = function () {
+        if (statusElement) statusElement.textContent = "";
+        alert("ارتباط با سرویس پخش برقرار نشد.");
+    };
+
+    xhr.ontimeout = function () {
+        if (statusElement) statusElement.textContent = "";
+        alert("مهلت دریافت لینک پخش تمام شد.");
+    };
+
+    xhr.send();
+}
+
+    
+function loadSeriesSeasons(media) {
+    seriesSeasons = [];
+    selectedSeasonIndex = 0;
+    selectedQualityIndex = 0;
+    selectedEpisodeIndex = 0;
+
+    seasonList.innerHTML = "";
+    qualityList.innerHTML = "";
+    episodeList.innerHTML = "";
+
+    seriesSelector.style.display = "block";
+    seasonList.textContent = "در حال دریافت فصل‌ها...";
+    qualityList.textContent = "ابتدا یک فصل انتخاب کنید.";
+    episodeList.textContent = "ابتدا کیفیت را انتخاب کنید.";
+
+    if (!digiMoviezSessionId) {
+        seasonList.textContent = "نشست ورود معتبر نیست.";
+        return;
+    }
+
+    var xhr = new XMLHttpRequest();
+    var url = "http://138.124.53.174/digimoviez-session/series?post_id=" +
+        encodeURIComponent(media.id);
+
+    xhr.open("GET", url, true);
+    xhr.setRequestHeader("X-Session-ID", digiMoviezSessionId);
+    xhr.setRequestHeader("Accept", "application/json");
+    xhr.timeout = 30000;
+
+    xhr.onload = function () {
+        if (!detailOpen || activeMedia !== media) return;
+
+        var response;
+
+        try {
+            response = JSON.parse(xhr.responseText);
+        } catch (e) {
+            seasonList.textContent = "پاسخ فصل‌ها معتبر نیست.";
+            return;
+        }
+
+        if (xhr.status < 200 || xhr.status >= 300 ||
+            !response || response.success !== true) {
+            seasonList.textContent =
+                response && response.error
+                    ? response.error
+                    : "دریافت فصل‌ها ناموفق بود.";
+            return;
+        }
+
+        var rawSeasons = response.seasons || [];
+        var grouped = {};
+
+        for (var i = 0; i < rawSeasons.length; i++) {
+            var rawSeason = rawSeasons[i];
+            var seasonKey = String(rawSeason.season_key);
+            var seasonTitle = rawSeason.label || rawSeason.name || "فصل";
+            var groupKey = seasonKey + "|" + seasonTitle;
+
+            if (!grouped[groupKey]) {
+                grouped[groupKey] = {
+                    title: seasonTitle,
+                    seasonKey: Number(rawSeason.season_key),
+                    qualities: []
+                };
             }
 
-            var rawSeasons;
+            var qualityIndex = grouped[groupKey].qualities.length;
+            var rawEpisodes = rawSeason.items || [];
+            var episodes = [];
 
-            try {
-                var parsedSeasons =
-                    typeof raw === "string" ? JSON.parse(raw || "[]") : raw;
-
-                rawSeasons = extractArray(parsedSeasons);
-            } catch (e) {
-                seasonList.textContent = "پردازش اطلاعات فصل‌ها ناموفق بود.";
-                console.log("[Bisnor TV] Season JSON error: " + e.message);
-                return;
-            }
-
-            var groupedSeasons = {};
-
-            for (var i = 0; i < rawSeasons.length; i++) {
-                var item = rawSeasons[i];
-                var title = item.title || "";
-
-                var match = title.match(
-                    /^(.*?)\s+(360|480|720|1080|1440|2160)\s*(.*)$/i,
-                );
-
-                var seasonTitle = match ? match[1].trim() : title.trim();
-
-                var qualityTitle = match
-                    ? match[2] + (match[3] ? " " + match[3].trim() : "")
-                    : "کیفیت پیش‌فرض";
-
-                if (!seasonTitle) {
-                    seasonTitle = title;
-                }
-
-                var seasonKey = seasonTitle;
-
-                if (!groupedSeasons[seasonKey]) {
-                    groupedSeasons[seasonKey] = {
-                        title: seasonTitle,
-                        qualities: [],
-                    };
-                }
-
-                groupedSeasons[seasonKey].qualities.push({
-                    title: qualityTitle,
-                    episodes: item.episodes || [],
+            for (var j = 0; j < rawEpisodes.length; j++) {
+                episodes.push({
+                    title: rawEpisodes[j].title || "قسمت " + (j + 1),
+                    playable: rawEpisodes[j].playable === true
                 });
             }
 
-            seriesSeasons = [];
+            grouped[groupKey].qualities.push({
+                title: rawSeason.quality || "کیفیت پیش‌فرض",
+                seasonKey: Number(rawSeason.season_key),
+                qualityIndex: qualityIndex,
+                episodes: episodes
+            });
+        }
 
-            for (var key in groupedSeasons) {
-                if (groupedSeasons.hasOwnProperty(key)) {
-                    seriesSeasons.push(groupedSeasons[key]);
-                }
+        for (var key in grouped) {
+            if (grouped.hasOwnProperty(key)) {
+                seriesSeasons.push(grouped[key]);
             }
+        }
 
-            seasonList.innerHTML = "";
+        if (!seriesSeasons.length) {
+            seasonList.textContent = "فصلی برای این سریال پیدا نشد.";
+            return;
+        }
 
-            if (!seriesSeasons.length) {
-                seasonList.textContent = "فصلی برای این سریال پیدا نشد.";
-                return;
-            }
+        seasonList.innerHTML = "";
 
-            for (var j = 0; j < seriesSeasons.length; j++) {
-                (function (index) {
-                    var item = document.createElement("div");
+        for (var k = 0; k < seriesSeasons.length; k++) {
+            (function (index) {
+                var element = document.createElement("div");
+                element.className = "selector-item";
+                element.textContent = seriesSeasons[index].title;
 
-                    item.className = "selector-item";
-                    item.textContent = seriesSeasons[index].title;
+                element.addEventListener("click", function () {
+                    detailFocusArea = "seasons";
+                    selectSeriesSeason(index);
+                });
 
-                    item.addEventListener("click", function () {
-                        detailFocusArea = "seasons";
-                        selectSeriesSeason(index);
-                    });
+                seasonList.appendChild(element);
+            })(k);
+        }
 
-                    seasonList.appendChild(item);
-                })(j);
-            }
-            var saved = activeMedia;
+        selectSeriesSeason(0);
+        selectSeriesQuality(0);
 
-            var hasSavedSelection = (
-                Number(saved.position) > 0 ||
-                !!saved.lastSeasonTitle ||
-                !!saved.lastQualityTitle ||
-                !!saved.lastEpisodeTitle
-            );
+        detailFocusArea = "seasons";
+        updateSeriesFocus();
 
-            if (!hasSavedSelection) {
-                detailFocusArea = "seasons";
-                selectedSeasonIndex = 0;
-                selectedQualityIndex = 0;
-                selectedEpisodeIndex = 0;
-                updateSeriesFocus();
-                return;
-            }
+        console.log("[DigiMoviez] Loaded seasons:", seriesSeasons.length);
+    };
 
-            var seasonIndex = 0;
-            var saved = activeMedia;
-            var seasonIndex = 0;
+    xhr.onerror = function () {
+        if (detailOpen && activeMedia === media) {
+            seasonList.textContent = "ارتباط با سرویس فصل‌ها برقرار نشد.";
+        }
+    };
 
-            if (saved.lastSeasonTitle) {
-                for (var s = 0; s < seriesSeasons.length; s++) {
-                    if (seriesSeasons[s].title === saved.lastSeasonTitle) {
-                        seasonIndex = s;
-                        break;
-                    }
-                }
-            }
+    xhr.ontimeout = function () {
+        if (detailOpen && activeMedia === media) {
+            seasonList.textContent = "مهلت دریافت فصل‌ها تمام شد.";
+        }
+    };
 
-            selectSeriesSeason(seasonIndex);
+    xhr.send();
+}
 
-            var selectedSeason = seriesSeasons[seasonIndex];
-            var qualityIndex = 0;
-
-            if (saved.lastQualityTitle && selectedSeason) {
-                for (var q = 0; q < selectedSeason.qualities.length; q++) {
-                    if (selectedSeason.qualities[q].title === saved.lastQualityTitle) {
-                        qualityIndex = q;
-                        break;
-                    }
-                }
-            }
-
-            selectSeriesQuality(qualityIndex);
-
-            var selectedQuality = selectedSeason.qualities[qualityIndex];
-
-            if (saved.lastEpisodeTitle && selectedQuality) {
-                for (var e = 0; e < selectedQuality.episodes.length; e++) {
-                    var episodeTitle = selectedQuality.episodes[e].title || "";
-
-                    if (episodeTitle === saved.lastEpisodeTitle) {
-                        selectedEpisodeIndex = e;
-                        break;
-                    }
-                }
-            } else if (saved.lastEpisodeIndex >= 0) {
-                selectedEpisodeIndex = Math.min(
-                    saved.lastEpisodeIndex,
-                    Math.max(0, selectedQuality.episodes.length - 1)
-                );
-            }
-
-            var resumeQuality = selectedSeason &&
-                selectedSeason.qualities[qualityIndex];
-
-            var resumeEpisode = resumeQuality &&
-                resumeQuality.episodes[selectedEpisodeIndex];
-
-            var canResume = (
-                Number(saved.position) > 0 &&
-                resumeEpisode &&
-                resumeEpisode.sources &&
-                resumeEpisode.sources.length > 0
-            );
-
-            continueButton.disabled = !canResume;
-            continueButton.style.opacity = canResume ? "1" : "0.5";
-
-            detailFocusArea = canResume ? "buttons" : "episodes";
-            detailButtonSelected = 0;
-
-            updateSeriesFocus();
-        });
-    }
 
     function selectSeriesSeason(index) {
         if (index < 0 || index >= seriesSeasons.length) return;
@@ -2804,28 +2830,18 @@ function continueWatching() {
                 event.preventDefault();
                 event.stopPropagation();
 
-                var selectedEpisode = episodes[selectedEpisodeIndex];
-
-                if (
-                    !selectedEpisode ||
-                    !selectedEpisode.sources ||
-                    !selectedEpisode.sources.length
-                ) {
-                    alert("لینک پخش این قسمت موجود نیست.");
+                if (!episodes[selectedEpisodeIndex]) {
+                    alert("قسمتی انتخاب نشده است.");
                     return;
                 }
 
-                activeMedia.lastSeasonTitle = season.title;
-                activeMedia.lastQualityTitle = quality.title;
-                activeMedia.lastEpisodeTitle = selectedEpisode.title;
-                activeMedia.lastEpisodeIndex = selectedEpisodeIndex;
+                playSeriesEpisode(
+                    selectedSeasonIndex,
+                    selectedQualityIndex,
+                    selectedEpisodeIndex,
+                    0
+                );
 
-                var episodeMedia = {
-                    title: activeMedia.title + " - " + selectedEpisode.title,
-                    sources: selectedEpisode.sources,
-                };
-
-                playMedia(episodeMedia, true);
                 return;
             }
 
@@ -3171,6 +3187,7 @@ function continueWatching() {
 app.style.display = "none";
 
 DigiMoviezAuth.requireLogin(function (sessionId) {
+    digiMoviezSessionId = sessionId;
     app.style.display = "";
 
     var subscriptionPanel = document.getElementById("subscription-status-panel");
