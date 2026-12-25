@@ -18,7 +18,9 @@ BASE_URL = "https://digimoviez.com"
 LOGIN_URL = BASE_URL + "/account/login/"
 AJAX_URL = BASE_URL + "/wp-admin/admin-ajax.php"
 DASHBOARD_URL = BASE_URL + "/dashboard/"
-
+trailer_tokens = {}
+trailer_tokens_lock = threading.Lock()
+TRAILER_TOKEN_TTL = 10 * 60
 sessions = {}
 sessions_lock = threading.Lock()
 SESSION_TTL = 30 * 24 * 60 * 60
@@ -548,7 +550,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session/poll":
             self.poll_session(data)
             return
-
+        if path == "/session/trailer":
+            self.create_trailer_stream(data)
+            return
         json_response(self, 404, {
             "success": False,
             "error": "Endpoint not found"
@@ -574,7 +578,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session/movie":
             self.movie_detail(query)
             return
-        
+        if path.startswith("/session/trailer/"):
+            token = path.rsplit("/", 1)[-1]
+            self.stream_trailer(token)
+            return
         if path == "/health":
             json_response(self, 200, {
                 "success": True,
@@ -910,6 +917,137 @@ class Handler(BaseHTTPRequestHandler):
                 "success": False,
                 "error": "Could not load playback"
             })
+    def create_trailer_stream(self, data):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item or not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        trailer_url = str(data.get("url") or "").strip()
+        parsed_url = urlparse(trailer_url)
+
+        if (
+            parsed_url.scheme != "https"
+            or parsed_url.hostname != "dl3.freeserver.top"
+            or not parsed_url.path.lower().endswith(".mp4")
+        ):
+            json_response(self, 400, {
+                "success": False,
+                "error": "Invalid trailer URL"
+            })
+            return
+
+        token = secrets.token_urlsafe(32)
+
+        with trailer_tokens_lock:
+            trailer_tokens[token] = {
+                "session_id": session_id,
+                "url": trailer_url,
+                "created_at": time.time()
+            }
+
+        json_response(self, 200, {
+            "success": True,
+            "stream_path": "/digimoviez-session/trailer/" + token
+        })
+
+    def stream_trailer(self, token):
+        with trailer_tokens_lock:
+            entry = trailer_tokens.get(token)
+
+            if not entry:
+                json_response(self, 404, {
+                    "success": False,
+                    "error": "Trailer token not found"
+                })
+                return
+
+            if time.time() - entry["created_at"] > TRAILER_TOKEN_TTL:
+                del trailer_tokens[token]
+                json_response(self, 410, {
+                    "success": False,
+                    "error": "Trailer token expired"
+                })
+                return
+
+        item = get_session(entry["session_id"])
+
+        if not item or not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        headers = {
+            "Referer": BASE_URL + "/",
+            "User-Agent": USER_AGENT,
+            "Accept": "video/mp4,*/*",
+            "Accept-Encoding": "identity"
+        }
+
+        client_range = self.headers.get("Range")
+        if client_range:
+            headers["Range"] = client_range
+
+        upstream = None
+
+        try:
+            upstream = item["http"].get(
+                entry["url"],
+                headers=headers,
+                stream=True,
+                timeout=(20, 90)
+            )
+
+            upstream.raise_for_status()
+
+            final_host = urlparse(upstream.url).hostname
+            if final_host != "dl3.freeserver.top":
+                raise ValueError("Unexpected trailer redirect host")
+
+            self.send_response(upstream.status_code)
+
+            content_type = upstream.headers.get(
+                "Content-Type",
+                "video/mp4"
+            )
+            self.send_header("Content-Type", content_type)
+
+            for header in (
+                "Content-Length",
+                "Content-Range",
+                "Accept-Ranges"
+            ):
+                value = upstream.headers.get(header)
+                if value:
+                    self.send_header(header, value)
+
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+
+            for chunk in upstream.iter_content(chunk_size=64 * 1024):
+                if not chunk:
+                    continue
+
+                self.wfile.write(chunk)
+                self.wfile.flush()
+
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            print("[TRAILER] Client disconnected")
+
+        except Exception as exc:
+            print("[TRAILER STREAM ERROR]", repr(exc))
+
+        finally:
+            if upstream is not None:
+                upstream.close()
 
     def movie_detail(self, query):
         session_id = self.headers.get("X-Session-ID", "")

@@ -131,6 +131,52 @@
         xhr.send();
     }
 
+    function getTrailerStreamUrl(sessionId, trailerUrl, callback) {
+        var xhr = new XMLHttpRequest();
+
+        xhr.open("POST", SESSION_BASE + "trailer", true);
+        xhr.withCredentials = true;
+        xhr.timeout = 25000;
+
+        xhr.setRequestHeader("Content-Type", "application/json");
+        xhr.setRequestHeader("Accept", "application/json");
+        xhr.setRequestHeader("X-Session-ID", sessionId);
+
+        xhr.onload = function () {
+            var response = null;
+
+            try {
+                response = JSON.parse(xhr.responseText);
+            } catch (e) {}
+
+            if (xhr.status < 200 || xhr.status >= 300 ||
+                !response || response.success !== true ||
+                !response.stream_path) {
+                callback(new Error(
+                    response && response.error
+                        ? response.error
+                        : "ساخت لینک پخش تریلر ناموفق بود."
+                ));
+                return;
+            }
+
+            callback(null, SESSION_BASE.replace(/\/$/, "") +
+                response.stream_path.replace(/^\/digimoviez-session/, ""));
+        };
+
+        xhr.onerror = function () {
+            callback(new Error("ارتباط با سرویس تریلر برقرار نشد."));
+        };
+
+        xhr.ontimeout = function () {
+            callback(new Error("مهلت ساخت لینک تریلر تمام شد."));
+        };
+
+        xhr.send(JSON.stringify({
+            url: trailerUrl
+        }));
+    }
+
     function getSubscriptionStatus(sessionId, callback) {
         var xhr = new XMLHttpRequest();
 
@@ -273,6 +319,7 @@
         getHome: getHome,
         search: search,
         getSubscriptionStatus: getSubscriptionStatus,
-        getMovieDetail: getMovieDetail
+        getMovieDetail: getMovieDetail,
+        getTrailerStreamUrl: getTrailerStreamUrl
     };
 }());
