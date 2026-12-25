@@ -1824,8 +1824,7 @@ function loadSeriesSeasons(media) {
                 var item = document.createElement("div");
 
                 item.className = "selector-item";
-                item.textContent =
-                    episodes[episodeIndex].title || "قسمت " + (episodeIndex + 1);
+                item.textContent = "قسمت " + (episodeIndex + 1);
 
                 item.addEventListener("click", function () {
                     selectedEpisodeIndex = episodeIndex;
