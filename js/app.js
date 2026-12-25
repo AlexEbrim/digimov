@@ -1935,8 +1935,11 @@ function loadDigiMoviezHome() {
             "player-subtitle-overlay"
         );
 
-        if (!overlay || selectedSubtitleIndex < 0) {
-            if (overlay) overlay.textContent = "";
+        if (!overlay) return;
+
+        if (selectedSubtitleIndex < 0) {
+            overlay.textContent = "";
+            overlay.style.display = "none";
             return;
         }
 
@@ -1944,6 +1947,7 @@ function loadDigiMoviezHome() {
 
         if (!data || !data.cues) {
             overlay.textContent = "";
+            overlay.style.display = "none";
             return;
         }
 
@@ -1967,6 +1971,7 @@ function loadDigiMoviezHome() {
 
         if (activeCue < 0) {
             overlay.textContent = "";
+            overlay.style.display = "none";
             return;
         }
 
@@ -1980,6 +1985,7 @@ function loadDigiMoviezHome() {
                 : "rtl";
 
         overlay.textContent = data.cues[activeCue].text;
+        overlay.style.display = "block";
     }
 
     function applyBrowserSubtitleSelection() {
