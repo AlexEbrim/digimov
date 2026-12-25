@@ -1824,7 +1824,9 @@ var workerJobId = 0;
         playerCaptions.push(caption);
         playerSubtitleData.push({
             caption: caption,
-            type: "hls"
+            type: "hls",
+            cues: [],
+            activeCueIndex: -1
         });
 
         if (caption.default && defaultTrackIndex < 0) {
@@ -2106,26 +2108,30 @@ var workerJobId = 0;
         index >= 0 ? playerCaptions[index] : null;
 
     if (playerEngine === "hls" && hlsPlayer) {
-        if (selectedCaption && selectedCaption.isHlsTrack) {
-            hlsPlayer.subtitleTrack =
-                selectedCaption.hlsTrackId;
+        hlsPlayer.subtitleTrack =
+            selectedCaption && selectedCaption.isHlsTrack
+                ? selectedCaption.hlsTrackId
+                : -1;
 
-            var overlay = document.getElementById(
-                "player-subtitle-overlay"
+        var overlay = document.getElementById(
+            "player-subtitle-overlay"
+        );
+
+        if (overlay) {
+            overlay.textContent = "";
+            overlay.style.display = "none";
+        }
+
+        if (selectedCaption) {
+            var subtitleData = playerSubtitleData[index];
+
+            if (subtitleData) {
+                subtitleData.activeCueIndex = -1;
+            }
+
+            updateSubtitleOverlay(
+                getPlayerCurrentTime() / 1000
             );
-
-            if (overlay) {
-                overlay.textContent = "";
-                overlay.style.display = "none";
-            }
-        } else {
-            hlsPlayer.subtitleTrack = -1;
-
-            if (selectedCaption) {
-                updateSubtitleOverlay(
-                    getPlayerCurrentTime() / 1000
-                );
-            }
         }
     } else if (playerEngine === "avplay") {
         updateSubtitleOverlay(
@@ -2444,7 +2450,8 @@ var workerJobId = 0;
                 hlsPlayer = new Hls({
                     enableWorker: false,
                     autoStartLoad: true,
-                    debug: false
+                    debug: false,
+                    renderTextTracksNatively: false
                 });
 
                 hlsPlayer.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,
@@ -2472,6 +2479,74 @@ var workerJobId = 0;
                         }, 0);
                     }
                 );
+                
+                hlsPlayer.on(Hls.Events.CUES_PARSED, function (event, data) {
+                    if (
+                        !playerOpen ||
+                        playerEngine !== "hls" ||
+                        !data ||
+                        data.type !== "subtitles" ||
+                        !data.cues
+                    ) {
+                        return;
+                    }
+
+                    var trackId = -1;
+
+                    if (data.track === "default") {
+                        for (var i = 0; i < playerCaptions.length; i++) {
+                            if (
+                                playerCaptions[i].isHlsTrack &&
+                                playerCaptions[i].default
+                            ) {
+                                trackId = i;
+                                break;
+                            }
+                        }
+                    } else {
+                        var match = String(data.track).match(/^subtitles(\d+)$/);
+
+                        if (match) {
+                            var hlsTrackId = parseInt(match[1], 10);
+
+                            for (var j = 0; j < playerCaptions.length; j++) {
+                                if (
+                                    playerCaptions[j].isHlsTrack &&
+                                    playerCaptions[j].hlsTrackId === hlsTrackId
+                                ) {
+                                    trackId = j;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+
+                    if (trackId < 0) return;
+
+                    var subtitleData = playerSubtitleData[trackId];
+
+                    if (!subtitleData) return;
+
+                    for (var k = 0; k < data.cues.length; k++) {
+                        var cue = data.cues[k];
+
+                        if (!cue || !cue.text) continue;
+
+                        subtitleData.cues.push({
+                            start: cue.startTime,
+                            end: cue.endTime,
+                            text: cue.text
+                        });
+                    }
+
+                    subtitleData.cues.sort(function (a, b) {
+                        return a.start - b.start;
+                    });
+
+                    updateSubtitleOverlay(
+                        getPlayerCurrentTime() / 1000
+                    );
+                });
 
                 hlsPlayer.on(Hls.Events.MEDIA_ATTACHED, function () {
                     hlsPlayer.loadSource(url);
