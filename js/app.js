@@ -1922,6 +1922,172 @@ function loadSeriesSeasons(media) {
         return "تریلر";
     }
 
+    function extractMovieSources(detail) {
+        var result = [];
+
+        function addSource(raw, type) {
+            if (!raw) return;
+
+            if (Object.prototype.toString.call(raw) === "[object Array]") {
+                for (var i = 0; i < raw.length; i++) {
+                    addSource(raw[i], type);
+                }
+                return;
+            }
+
+            if (typeof raw === "string") {
+                if (/^https?:\/\//i.test(raw)) {
+                    result.push({
+                        url: raw,
+                        label: type === "hls" ? "HLS" : "آنلاین",
+                        quality: type === "hls" ? "HLS" : ""
+                    });
+                }
+                return;
+            }
+
+            if (typeof raw !== "object") return;
+
+            var sourceUrl = firstValue(
+                raw,
+                ["url", "file", "src", "link", "video_url", "stream_url"],
+                ""
+            );
+
+            if (sourceUrl && typeof sourceUrl === "string") {
+                result.push({
+                    url: sourceUrl,
+                    label: valueText(firstValue(
+                        raw,
+                        ["label", "quality", "resolution", "name", "title"],
+                        type === "hls" ? "HLS" : "آنلاین"
+                    )),
+                    quality: valueText(firstValue(
+                        raw,
+                        ["quality", "resolution", "label"],
+                        type === "hls" ? "HLS" : ""
+                    ))
+                });
+                return;
+            }
+
+            var nestedKeys = [
+                "sources",
+                "items",
+                "urls",
+                "qualities",
+                "links",
+                "data"
+            ];
+
+            for (var k = 0; k < nestedKeys.length; k++) {
+                if (raw[nestedKeys[k]] !== undefined) {
+                    addSource(raw[nestedKeys[k]], type);
+                }
+            }
+        }
+
+        addSource(detail.movie_online_urls, "online");
+        addSource(detail.hls_online_urls, "hls");
+
+        var unique = [];
+        var seen = {};
+
+        for (var i = 0; i < result.length; i++) {
+            var source = result[i];
+
+            if (!source.url || seen[source.url]) continue;
+
+            seen[source.url] = true;
+            unique.push(source);
+        }
+
+        return unique;
+    }
+
+    function loadMovieDetails(media) {
+        movieSources = [];
+        selectedMovieQualityIndex = 0;
+
+        movieQualityList.innerHTML = "";
+        movieQualitySelector.style.display = "block";
+        movieQualityList.textContent = "در حال دریافت کیفیت‌های فیلم...";
+
+        continueButton.disabled = true;
+        continueButton.style.opacity = "0.5";
+
+        if (!digiMoviezSessionId) {
+            movieQualityList.textContent = "نشست ورود معتبر نیست.";
+            return;
+        }
+
+        DigiMoviezAPI.getMovieDetail(
+            digiMoviezSessionId,
+            media.id,
+            function (error, detail) {
+                if (!detailOpen || activeMedia !== media) return;
+
+                if (error) {
+                    movieQualityList.textContent =
+                        "دریافت اطلاعات فیلم ناموفق بود.";
+
+                    console.log("[DigiMoviez Movie Detail]", error.message);
+                    return;
+                }
+
+                console.log("[DigiMoviez Movie Detail]", detail);
+
+                console.log(
+                    "[DigiMoviez Movie Sources]",
+                    detail.movie_online_urls,
+                    detail.hls_online_urls
+                );
+
+                media.sources = extractMovieSources(detail);
+
+                media.needSubscription = detail.need_subscription === true;
+
+                if (detail.movie_info) {
+                    media.description = valueText(firstValue(
+                        detail.movie_info,
+                        ["short_description", "description"],
+                        media.description
+                    ));
+                }
+
+                if (!media.sources.length) {
+                    movieQualityList.textContent =
+                        media.needSubscription
+                            ? "برای پخش این فیلم لینک قابل دسترس نیست؛ وضعیت اشتراک باید بررسی شود."
+                            : "لینک پخش برای این فیلم موجود نیست.";
+
+                    detailDescription.textContent =
+                        media.description || "توضیحات این عنوان موجود نیست.";
+
+                    detailFocusArea = "buttons";
+                    updateDetailsSelection();
+
+                    console.log(
+                        "[DigiMoviez] No movie sources. Subscription:",
+                        media.needSubscription
+                    );
+
+                    return;
+                }
+
+                loadMovieQualities(media);
+
+                detailDescription.textContent =
+                    media.description || "توضیحات این عنوان موجود نیست.";
+
+                console.log(
+                    "[DigiMoviez] Movie sources loaded:",
+                    media.sources.length
+                );
+            }
+        );
+    }
+
     function loadMovieQualities(media) {
         movieSources = [];
         selectedMovieQualityIndex = 0;
@@ -2068,7 +2234,7 @@ function loadSeriesSeasons(media) {
             seriesSelector.style.display = "none";
             seriesSeasons = [];
 
-            loadMovieQualities(media);
+            loadMovieDetails(media);
         }
 
         updateDetailsSelection();

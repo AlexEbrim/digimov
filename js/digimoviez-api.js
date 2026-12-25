@@ -77,6 +77,59 @@
         xhr.send(JSON.stringify(bodyData));
     }
 
+        function getMovieDetail(sessionId, movieId, callback) {
+        var xhr = new XMLHttpRequest();
+
+        var url = SESSION_BASE + "movie?post_id=" +
+            encodeURIComponent(movieId);
+
+        xhr.open("GET", url, true);
+        xhr.withCredentials = true;
+        xhr.timeout = 35000;
+
+        xhr.setRequestHeader("X-Session-ID", sessionId);
+        xhr.setRequestHeader("Accept", "application/json");
+
+        xhr.onload = function () {
+            var response = null;
+
+            try {
+                response = JSON.parse(xhr.responseText);
+            } catch (e) {}
+
+            if (xhr.status < 200 || xhr.status >= 300) {
+                callback(new Error(
+                    response && response.error
+                        ? response.error
+                        : "HTTP " + xhr.status
+                ));
+                return;
+            }
+
+            if (!response || response.success !== true ||
+                !response.detail || response.detail.status !== true) {
+                callback(new Error(
+                    response && response.error
+                        ? response.error
+                        : "اطلاعات فیلم معتبر نیست."
+                ));
+                return;
+            }
+
+            callback(null, response.detail);
+        };
+
+        xhr.onerror = function () {
+            callback(new Error("ارتباط با سرویس جزئیات فیلم برقرار نشد."));
+        };
+
+        xhr.ontimeout = function () {
+            callback(new Error("مهلت دریافت جزئیات فیلم تمام شد."));
+        };
+
+        xhr.send();
+    }
+
     function getSubscriptionStatus(sessionId, callback) {
         var xhr = new XMLHttpRequest();
 
@@ -215,6 +268,7 @@
     window.DigiMoviezAPI = {
         getHome: getHome,
         search: search,
-        getSubscriptionStatus: getSubscriptionStatus
+        getSubscriptionStatus: getSubscriptionStatus,
+        getMovieDetail: getMovieDetail
     };
 }());

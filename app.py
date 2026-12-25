@@ -287,7 +287,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session/create":
             self.create_session()
             return
-
+    
         if path == "/session/poll":
             self.poll_session(data)
             return
@@ -313,7 +313,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/session/play":
             self.play_episode(query)
             return
-
+        
+        if path == "/session/movie":
+            self.movie_detail(query)
+            return
+        
         if path == "/health":
             json_response(self, 200, {
                 "success": True,
@@ -648,6 +652,99 @@ class Handler(BaseHTTPRequestHandler):
             json_response(self, 502, {
                 "success": False,
                 "error": "Could not load playback"
+            })
+
+    def movie_detail(self, query):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 401, {
+                "success": False,
+                "error": "Session expired"
+            })
+            return
+
+        if not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "error": "Not logged in"
+            })
+            return
+
+        try:
+            movie_id = int(query.get("post_id", ["0"])[0])
+
+            if movie_id <= 0:
+                raise ValueError("Invalid movie_id")
+
+            url = BASE_URL + "/api/app/v1/get_movie_detail"
+
+            response = item["http"].get(
+                url,
+                params={
+                    "movie_id": movie_id
+                },
+                headers={
+                    "Referer": BASE_URL + "/",
+                    "Origin": BASE_URL,
+                    "X-Requested-With": "XMLHttpRequest",
+                    "Accept": "application/json"
+                },
+                timeout=35
+            )
+
+            response.raise_for_status()
+
+            final_url = response.url.lower()
+
+            if "account/login" in final_url or "wp-login.php" in final_url:
+                item["logged_in"] = False
+
+                json_response(self, 401, {
+                    "success": False,
+                    "error": "Login session expired"
+                })
+                return
+
+            data = response.json()
+
+            if not isinstance(data, dict) or data.get("status") is not True:
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "Invalid movie detail response",
+                    "details": data
+                })
+                return
+
+            print(
+                "[MOVIE] Loaded:",
+                movie_id,
+                "need_subscription:",
+                data.get("need_subscription"),
+                "online:",
+                bool(data.get("movie_online_urls")),
+                "hls:",
+                bool(data.get("hls_online_urls"))
+            )
+
+            json_response(self, 200, {
+                "success": True,
+                "detail": data
+            })
+
+        except PermissionError as exc:
+            json_response(self, 401, {
+                "success": False,
+                "error": str(exc)
+            })
+
+        except Exception as exc:
+            print("[MOVIE DETAIL ERROR]", repr(exc))
+
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not load movie detail"
             })
 
     def subscription_status(self):
