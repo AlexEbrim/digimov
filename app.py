@@ -1,0 +1,448 @@
+
+import json
+import re
+import time
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+import requests
+
+
+HOST = "127.0.0.1"
+PORT = 8765
+
+BASE_URL = "https://digimoviez.com"
+LOGIN_URL = BASE_URL + "/account/login/"
+AJAX_URL = BASE_URL + "/wp-admin/admin-ajax.php"
+DASHBOARD_URL = BASE_URL + "/dashboard/"
+
+SESSION_TTL = 7200
+
+sessions = {}
+sessions_lock = threading.Lock()
+
+
+def extract_nonce(html):
+    patterns = [
+        r"var\s+nonce\s*=\s*['\"]([a-f0-9]+)['\"]",
+        r"security\s*:\s*['\"]([a-f0-9]+)['\"]",
+        r"['\"]nonce['\"]\s*:\s*['\"]([a-f0-9]+)['\"]",
+    ]
+
+    for pattern in patterns:
+        match = re.search(pattern, html, re.I)
+        if match:
+            return match.group(1)
+
+    return None
+
+
+def get_session(session_id):
+    with sessions_lock:
+        item = sessions.get(session_id)
+
+        if not item:
+            return None
+
+        if time.time() - item["created_at"] > SESSION_TTL:
+            del sessions[session_id]
+            return None
+
+        item["last_used"] = time.time()
+        return item
+
+import json
+
+def extract_series_mv_data(html):
+    marker = "window.SeriesMVData"
+    start = html.find(marker)
+
+    if start < 0:
+        raise ValueError("SeriesMVData not found in page")
+
+    equal = html.find("=", start + len(marker))
+
+    if equal < 0:
+        raise ValueError("Invalid SeriesMVData declaration")
+
+    raw = html[equal + 1:].lstrip()
+
+    data, _ = json.JSONDecoder().raw_decode(raw)
+
+    if not isinstance(data, dict):
+        raise ValueError("Invalid SeriesMVData object")
+
+    return data
+
+def json_response(handler, status, data):
+    body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+    handler.send_response(status)
+    handler.send_header("Content-Type", "application/json; charset=utf-8")
+    handler.send_header("Content-Length", str(len(body)))
+    handler.send_header("Cache-Control", "no-store")
+    handler.end_headers()
+
+    handler.wfile.write(body)
+
+
+class Handler(BaseHTTPRequestHandler):
+
+    def log_message(self, fmt, *args):
+        print("[HTTP]", fmt % args)
+
+    def send_cors_options(self):
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_OPTIONS(self):
+        self.send_cors_options()
+
+    def read_json(self):
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 16384:
+                return {}
+
+            raw = self.rfile.read(length)
+            return json.loads(raw.decode("utf-8"))
+
+        except Exception:
+            return {}
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        data = self.read_json()
+
+        if path == "/session/create":
+            self.create_session()
+            return
+
+        if path == "/session/poll":
+            self.poll_session(data)
+            return
+
+        json_response(self, 404, {
+            "success": False,
+            "error": "Endpoint not found"
+        })
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+
+        if path == "/session/subscription":
+            self.subscription_status()
+            return
+
+        if path == "/health":
+            json_response(self, 200, {
+                "success": True,
+                "service": "digimoviez-session"
+            })
+            return
+
+        json_response(self, 404, {
+            "success": False,
+            "error": "Endpoint not found"
+        })
+
+    def create_session(self):
+        try:
+            upstream = requests.Session()
+            upstream.headers.update({
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+            })
+
+            response = upstream.get(
+                LOGIN_URL,
+                timeout=25
+            )
+            response.raise_for_status()
+
+            nonce = extract_nonce(response.text)
+
+            if not nonce:
+                print("[QR] Nonce not found")
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "QR security nonce not found"
+                })
+                return
+
+            result = upstream.post(
+                AJAX_URL,
+                data={
+                    "action": "digi_qr_login_create",
+                    "security": nonce
+                },
+                headers={
+                    "Referer": LOGIN_URL,
+                    "Origin": BASE_URL,
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                timeout=25
+            )
+
+            result.raise_for_status()
+            payload = result.json()
+
+            if not payload.get("success"):
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "QR creation failed",
+                    "details": payload.get("data")
+                })
+                return
+
+            qr_data = payload.get("data") or {}
+            qr_token = qr_data.get("token")
+            qr_url = qr_data.get("url")
+
+            if not qr_token or not qr_url:
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "Invalid QR response"
+                })
+                return
+
+            session_id = secrets.token_urlsafe(32)
+
+            with sessions_lock:
+                sessions[session_id] = {
+                    "http": upstream,
+                    "nonce": nonce,
+                    "qr_token": qr_token,
+                    "qr_url": qr_url,
+                    "created_at": time.time(),
+                    "last_used": time.time(),
+                    "logged_in": False
+                }
+
+            print("[QR] Session created")
+
+            json_response(self, 200, {
+                "success": True,
+                "session_id": session_id,
+                "qr_url": qr_url,
+                "expires_in": qr_data.get("expires_in", 120)
+            })
+
+        except Exception as exc:
+            print("[QR CREATE ERROR]", repr(exc))
+            json_response(self, 502, {
+                "success": False,
+                "error": "Could not create QR session"
+            })
+
+    def poll_session(self, data):
+        session_id = data.get("session_id")
+
+        if not isinstance(session_id, str):
+            json_response(self, 400, {
+                "success": False,
+                "error": "Missing session_id"
+            })
+            return
+
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 404, {
+                "success": False,
+                "error": "Session expired or not found"
+            })
+            return
+
+        try:
+            result = item["http"].post(
+                AJAX_URL,
+                data={
+                    "action": "digi_qr_login_poll",
+                    "security": item["nonce"],
+                    "token": item["qr_token"]
+                },
+                headers={
+                    "Referer": LOGIN_URL,
+                    "Origin": BASE_URL,
+                    "X-Requested-With": "XMLHttpRequest"
+                },
+                timeout=20
+            )
+
+            result.raise_for_status()
+            payload = result.json()
+
+            if not payload.get("success"):
+                json_response(self, 502, {
+                    "success": False,
+                    "error": "QR polling failed"
+                })
+                return
+
+            qr_data = payload.get("data") or {}
+            status = qr_data.get("status")
+
+            if status == "logged_in":
+                item["logged_in"] = True
+                item["logged_at"] = time.time()
+
+                print("[QR] Login confirmed")
+
+                json_response(self, 200, {
+                    "success": True,
+                    "status": "logged_in"
+                })
+                return
+
+            if status == "pending":
+                json_response(self, 200, {
+                    "success": True,
+                    "status": "pending"
+                })
+                return
+
+            json_response(self, 200, {
+                "success": True,
+                "status": status or "unknown"
+            })
+
+        except Exception as exc:
+            print("[QR POLL ERROR]", repr(exc))
+            json_response(self, 502, {
+                "success": False,
+                "error": "QR polling request failed"
+            })
+
+    def subscription_status(self):
+        session_id = self.headers.get("X-Session-ID", "")
+        item = get_session(session_id)
+
+        if not item:
+            json_response(self, 401, {
+                "success": False,
+                "status": "session_expired"
+            })
+            return
+
+        if not item.get("logged_in"):
+            json_response(self, 401, {
+                "success": False,
+                "status": "not_logged_in"
+            })
+            return
+
+        try:
+            response = item["http"].get(
+                DASHBOARD_URL,
+                timeout=25
+            )
+
+            response.raise_for_status()
+
+            final_url = response.url.lower()
+            html = response.text
+
+            if "account/login" in final_url or "wp-login.php" in final_url:
+                item["logged_in"] = False
+
+                json_response(self, 200, {
+                    "success": True,
+                    "status": "not_logged_in"
+                })
+                return
+
+            if re.search(
+                r'class=["\'][^"\']*item_dashboard[^"\']*has_subscription',
+                html,
+                re.I
+            ):
+                match = re.search(
+                    r'<div[^>]*class=["\'][^"\']*item_dashboard[^"\']*has_subscription[^"\']*["\'][^>]*>(.*?)</div>',
+                    html,
+                    re.I | re.S
+                )
+
+                details = {}
+
+                if match:
+                    block = match.group(1)
+
+                    right = re.search(
+                        r'<span[^>]*class=["\']right["\'][^>]*>(.*?)</span>',
+                        block,
+                        re.I | re.S
+                    )
+
+                    left = re.search(
+                        r'<span[^>]*class=["\']left["\'][^>]*>(.*?)</span>',
+                        block,
+                        re.I | re.S
+                    )
+
+                    def clean(value):
+                        value = re.sub(r"<[^>]+>", " ", value or "")
+                        return re.sub(r"\s+", " ", value).strip()
+
+                    details["message"] = clean(right.group(1)) if right else ""
+                    details["expiry"] = clean(left.group(1)) if left else ""
+
+                json_response(self, 200, {
+                    "success": True,
+                    "status": "active",
+                    "subscription": details
+                })
+                return
+
+            if re.search(r'class=["\'][^"\']*item_dashboard', html, re.I):
+                json_response(self, 200, {
+                    "success": True,
+                    "status": "inactive"
+                })
+                return
+
+            json_response(self, 200, {
+                "success": True,
+                "status": "unknown"
+            })
+
+        except Exception as exc:
+            print("[SUBSCRIPTION ERROR]", repr(exc))
+            json_response(self, 502, {
+                "success": False,
+                "status": "error"
+            })
+
+
+def cleanup_sessions():
+    while True:
+        time.sleep(300)
+        now = time.time()
+
+        with sessions_lock:
+            expired = [
+                key for key, value in sessions.items()
+                if now - value["last_used"] > SESSION_TTL
+            ]
+
+            for key in expired:
+                del sessions[key]
+
+        if expired:
+            print("[CLEANUP] Removed", len(expired), "expired sessions")
+
+
+if __name__ == "__main__":
+    threading.Thread(
+        target=cleanup_sessions,
+        daemon=True
+    ).start()
+
+    print("DigiMoviez session service starting on", HOST, PORT)
+
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    server.serve_forever()
+
