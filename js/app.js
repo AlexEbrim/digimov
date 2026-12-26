@@ -1773,30 +1773,32 @@ var workerJobId = 0;
         }
     }
 
-    function getSubtitleDisplayName(caption) {
-        var label = String(
-            caption.label || caption.lang || ""
-        ).toUpperCase();
+function getSubtitleDisplayName(caption) {
+    var values = [
+        caption.label,
+        caption.lang
+    ];
+
+    for (var i = 0; i < values.length; i++) {
+        var label = String(values[i] || "").trim().toUpperCase();
 
         if (
-            label === "PER" ||
+            label === "UN" ||
             label === "PE" ||
-            label === "pe" ||
+            label === "PER" ||
             label === "FA" ||
-            label === "un" ||
             label === "FAR" ||
             label === "FAS" ||
-            label === "FA-IR"
+            label === "FA-IR" ||
+            label.indexOf("FA-") === 0
         ) {
             return "فارسی";
         }
-
-        if (label === "ENG" || label === "EN") {
-            return "English";
-        }
-
-        return caption.label || caption.lang || "Subtitle";
     }
+
+    var fallback = caption.label || caption.lang || "Subtitle";
+    return fallback;
+}
 
     function registerHtml5SubtitleTracks() {
     var video = getActiveVideo();
@@ -2075,9 +2077,28 @@ function registerAvPlaySubtitleTracks() {
 
         for (var i = 0; i < playerCaptions.length; i++) {
             var option = document.createElement("div");
+            var caption = playerCaptions[i];
+            var label = String(caption.label || "").trim();
+            var lang = String(caption.lang || "").trim();
 
-            option.className = "subtitle-option";
-            option.textContent = getSubtitleDisplayName(
+            var normalizedLabel = label.toLowerCase();
+            var normalizedLang = lang.toLowerCase();
+
+            var isPersian =
+                normalizedLabel === "un" ||
+                normalizedLang === "un" ||
+                normalizedLabel === "pe" ||
+                normalizedLang === "pe" ||
+                normalizedLabel === "per" ||
+                normalizedLang === "per" ||
+                normalizedLabel === "fa" ||
+                normalizedLang === "fa" ||
+                normalizedLabel === "fas" ||
+                normalizedLang === "fas" ||
+                normalizedLabel === "fa-ir" ||
+                normalizedLang === "fa-ir";
+                option.className = "subtitle-option";
+            option.textContent = isPersian ? "فارسی" : getSubtitleDisplayName(
                 playerCaptions[i]
             );
 
