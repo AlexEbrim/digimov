@@ -62,6 +62,7 @@ var workerJobId = 0;
     var playerCaptions = [];
     var playerSubtitleData = [];
     var selectedSubtitleIndex = -1;
+    var avplaySubtitleHideTimer = null;
     var subtitleMenuOpen = false;
     var subtitleOverlayTimer = null;
     var subtitleRequestId = 0;
@@ -1869,6 +1870,7 @@ var workerJobId = 0;
 }
 
 
+
 function registerAvPlaySubtitleTracks() {
     if (
         playerEngine !== "avplay" ||
@@ -1890,13 +1892,8 @@ function registerAvPlaySubtitleTracks() {
                 continue;
             }
 
-            var alreadyRegistered = playerSubtitleData.some(function (item) {
-                return item && item.avplayTrackIndex === track.index;
-            });
-
-            if (alreadyRegistered) continue;
-
             var extra = track.extra_info || {};
+
             if (typeof extra === "string") {
                 try {
                     extra = JSON.parse(extra);
@@ -1905,20 +1902,40 @@ function registerAvPlaySubtitleTracks() {
                 }
             }
 
-            var language = extra.language || extra.lang || "";
+            var language = extra.track_lang ||
+                extra.language ||
+                extra.lang ||
+                "";
+
             var label = extra.track_name ||
                 extra.name ||
                 extra.label ||
                 language ||
                 ("Subtitle " + (i + 1));
 
+            var existingIndex = -1;
+
+            for (var j = 0; j < playerCaptions.length; j++) {
+                if (
+                    playerCaptions[j] &&
+                    playerCaptions[j].isAvplayTrack &&
+                    playerCaptions[j].avplayTrackIndex === track.index
+                ) {
+                    existingIndex = j;
+                    break;
+                }
+            }
+
+            if (existingIndex >= 0) {
+                continue;
+            }
+
             var caption = {
                 label: label,
                 lang: language,
                 isAvplayTrack: true,
                 avplayTrackIndex: track.index,
-                default: extra.isDefault === true ||
-                    extra.default === true
+                default: false
             };
 
             playerCaptions.push(caption);
@@ -1929,26 +1946,16 @@ function registerAvPlaySubtitleTracks() {
                 activeCueIndex: -1
             });
 
-            if (caption.default && defaultTrackIndex < 0) {
+            if (defaultTrackIndex < 0) {
                 defaultTrackIndex = playerCaptions.length - 1;
             }
         }
 
-        if (selectedSubtitleIndex < 0 && playerCaptions.length) {
-            var selectedIndex = defaultTrackIndex;
-
-            if (selectedIndex < 0) {
-                for (var j = 0; j < playerCaptions.length; j++) {
-                    if (playerCaptions[j].isAvplayTrack) {
-                        selectedIndex = j;
-                        break;
-                    }
-                }
-            }
-
-            if (selectedIndex >= 0) {
-                setSubtitleTrack(selectedIndex);
-            }
+        if (
+            selectedSubtitleIndex < 0 &&
+            defaultTrackIndex >= 0
+        ) {
+            setSubtitleTrack(defaultTrackIndex);
         }
 
         updateSubtitleButton();
@@ -1957,12 +1964,13 @@ function registerAvPlaySubtitleTracks() {
             renderSubtitleMenu();
         }
 
-        console.log("[Bisnor AVPlay] Text tracks:", tracks);
+        console.log("[Bisnor AVPlay] Available tracks:", tracks);
 
     } catch (e) {
         console.log("[Bisnor AVPlay] Track detection error:", e.message);
     }
 }
+
 
 
     function registerHlsSubtitleTracks(tracks) {
@@ -2183,80 +2191,89 @@ function registerAvPlaySubtitleTracks() {
         return cues;
     }
 
-    function updateSubtitleOverlay(timeSeconds) {
-        var overlay = document.getElementById(
-            "player-subtitle-overlay"
-        );
+    
+function updateSubtitleOverlay(timeSeconds) {
+    var overlay = document.getElementById("player-subtitle-overlay");
 
-        if (!overlay) return;
+    if (!overlay) return;
 
-        if (selectedSubtitleIndex < 0) {
-            overlay.textContent = "";
-            overlay.style.display = "none";
-            return;
-        }
-
-        var data = playerSubtitleData[selectedSubtitleIndex];
-        if (data && data.html5Track) {
-            var nativeCues = data.html5Track.cues;
-            var updatedCues = [];
-
-            if (nativeCues) {
-                for (var i = 0; i < nativeCues.length; i++) {
-                    var cue = nativeCues[i];
-
-                    updatedCues.push({
-                        start: cue.startTime,
-                        end: cue.endTime,
-                        text: cue.text
-                    });
-                }
-            }
-
-            data.cues = updatedCues;
-        }
-        if (!data || !data.cues) {
-            overlay.textContent = "";
-            overlay.style.display = "none";
-            return;
-        }
-
-        var activeCue = -1;
-
-        for (var i = 0; i < data.cues.length; i++) {
-            var cue = data.cues[i];
-
-            if (
-                timeSeconds >= cue.start &&
-                timeSeconds < cue.end
-            ) {
-                activeCue = i;
-                break;
-            }
-        }
-
-        if (data.activeCueIndex === activeCue) return;
-
-        data.activeCueIndex = activeCue;
-
-        if (activeCue < 0) {
-            overlay.textContent = "";
-            overlay.style.display = "none";
-            return;
-        }
-
-        var captionLabel = String(
-            data.caption.label || ""
-        ).toUpperCase();
-
-        overlay.style.direction =
-            captionLabel === "ENG" || captionLabel === "EN"
-                ? "ltr"
-                : "rtl";
-
-        overlay.textContent = data.cues[activeCue].text;
-        overlay.style.display = "block";
+    if (selectedSubtitleIndex < 0) {
+        overlay.textContent = "";
+        overlay.style.display = "none";
+        return;
     }
+
+    var selectedCaption = playerCaptions[selectedSubtitleIndex];
+
+    // AVPlay subtitles are rendered by onsubtitlechange.
+    // Do not let the cue-based renderer hide them.
+    if (
+        playerEngine === "avplay" &&
+        selectedCaption &&
+        selectedCaption.isAvplayTrack
+    ) {
+        return;
+    }
+
+    var data = playerSubtitleData[selectedSubtitleIndex];
+
+    if (data && data.html5Track) {
+        var nativeCues = data.html5Track.cues;
+        var updatedCues = [];
+
+        if (nativeCues) {
+            for (var i = 0; i < nativeCues.length; i++) {
+                var cue = nativeCues[i];
+
+                updatedCues.push({
+                    start: cue.startTime,
+                    end: cue.endTime,
+                    text: cue.text
+                });
+            }
+        }
+
+        data.cues = updatedCues;
+    }
+
+    if (!data || !data.cues) {
+        overlay.textContent = "";
+        overlay.style.display = "none";
+        return;
+    }
+
+    var activeCue = -1;
+
+    for (var i = 0; i < data.cues.length; i++) {
+        var cue = data.cues[i];
+
+        if (timeSeconds >= cue.start && timeSeconds < cue.end) {
+            activeCue = i;
+            break;
+        }
+    }
+
+    if (data.activeCueIndex === activeCue) return;
+
+    data.activeCueIndex = activeCue;
+
+    if (activeCue < 0) {
+        overlay.textContent = "";
+        overlay.style.display = "none";
+        return;
+    }
+
+    var captionLabel = String(data.caption.label || "").toUpperCase();
+
+    overlay.style.direction =
+        captionLabel === "ENG" || captionLabel === "EN"
+            ? "ltr"
+            : "rtl";
+
+    overlay.textContent = data.cues[activeCue].text;
+    overlay.style.display = "block";
+}
+
 
    function applyBrowserSubtitleSelection() {
     var video = getActiveVideo();
@@ -2284,6 +2301,7 @@ function registerAvPlaySubtitleTracks() {
 }
 
 
+
 function setSubtitleTrack(index) {
     if (index < -1 || index >= playerCaptions.length) {
         return;
@@ -2295,27 +2313,39 @@ function setSubtitleTrack(index) {
         index >= 0 ? playerCaptions[index] : null;
 
     if (playerEngine === "avplay" && window.webapis && webapis.avplay) {
-        try {
-            if (selectedCaption && selectedCaption.isAvplayTrack) {
-                webapis.avplay.setSilentSubtitle(false);
-                webapis.avplay.setSelectTrack(
-                    "TEXT",
-                    selectedCaption.avplayTrackIndex
-                );
-            } else {
-                webapis.avplay.setSilentSubtitle(true);
-            }
-        } catch (e) {
-            console.log("[Bisnor AVPlay] Subtitle selection error:", e.message);
+    try {
+        if (avplaySubtitleHideTimer) {
+            clearTimeout(avplaySubtitleHideTimer);
+            avplaySubtitleHideTimer = null;
         }
 
         var overlay = document.getElementById("player-subtitle-overlay");
+
         if (overlay) {
             overlay.textContent = "";
             overlay.style.display = "none";
         }
 
-    } else if (playerEngine === "hls" && hlsPlayer) {
+        if (selectedCaption && selectedCaption.isAvplayTrack) {
+            webapis.avplay.setSilentSubtitle(false);
+
+            webapis.avplay.setSelectTrack(
+                "TEXT",
+                selectedCaption.avplayTrackIndex
+            );
+
+            console.log(
+                "[Bisnor AVPlay] Overlay track selected:",
+                selectedCaption.label,
+                selectedCaption.avplayTrackIndex
+            );
+        } else {
+            webapis.avplay.setSilentSubtitle(true);
+        }
+    } catch (e) {
+        console.log("[Bisnor AVPlay] Subtitle selection error:", e.message);
+    }
+} else if (playerEngine === "hls" && hlsPlayer) {
         hlsPlayer.subtitleTrack =
             selectedCaption && selectedCaption.isHlsTrack
                 ? selectedCaption.hlsTrackId
@@ -2351,6 +2381,7 @@ function setSubtitleTrack(index) {
 }
 
 
+
     function cycleSubtitleTrack(direction) {
         if (!playerCaptions.length) return;
 
@@ -2366,7 +2397,10 @@ function setSubtitleTrack(index) {
 
     function clearSubtitleRendering() {
         subtitleRequestId++;
-
+        if (avplaySubtitleHideTimer) {
+            clearTimeout(avplaySubtitleHideTimer);
+            avplaySubtitleHideTimer = null;
+        }
         if (subtitleOverlayTimer) {
             clearInterval(subtitleOverlayTimer);
             subtitleOverlayTimer = null;
@@ -4198,6 +4232,71 @@ function setSubtitleTrack(index) {
                 onbufferingprogress: function (percent) {
                     playerStatus.textContent = percent + "%";
                 },
+                
+                
+onsubtitlechange: function (duration, text, type, attributes) {
+    if (playerEngine !== "avplay" || !playerOpen) return;
+
+    var caption = playerCaptions[selectedSubtitleIndex];
+
+    if (!caption || !caption.isAvplayTrack) return;
+
+    var overlay = document.getElementById("player-subtitle-overlay");
+
+    if (!overlay) return;
+
+    if (avplaySubtitleHideTimer) {
+        clearTimeout(avplaySubtitleHideTimer);
+        avplaySubtitleHideTimer = null;
+    }
+
+    // AVPlay subtitle type 0 is text; type 1 is image.
+    if (String(type) !== "0") {
+        overlay.textContent = "";
+        overlay.style.display = "none";
+
+        console.log("[Bisnor AVPlay] Unsupported subtitle type:", type);
+        return;
+    }
+
+    var subtitleText = String(text || "")
+        .replace(/<[^>]*>/g, "")
+        .replace(/\r/g, "")
+        .trim();
+
+    if (!subtitleText) {
+        overlay.textContent = "";
+        overlay.style.display = "none";
+        return;
+    }
+
+    var language = String(
+        caption.lang || caption.label || ""
+    ).toLowerCase();
+
+    overlay.style.direction =
+        /^(fa|fas|per|pe|fa-ir)/.test(language)
+            ? "rtl"
+            : "ltr";
+
+    overlay.textContent = subtitleText;
+    overlay.style.display = "block";
+
+    var hideAfter = parseInt(duration, 10);
+
+    if (!isFinite(hideAfter) || hideAfter <= 0) {
+        hideAfter = 4000;
+    }
+
+    avplaySubtitleHideTimer = setTimeout(function () {
+        overlay.textContent = "";
+        overlay.style.display = "none";
+        avplaySubtitleHideTimer = null;
+    }, hideAfter);
+
+    console.log("[Bisnor AVPlay] Subtitle:", subtitleText);
+},
+
 
                 onbufferingcomplete: function () {
                     playerStatus.textContent = "";
