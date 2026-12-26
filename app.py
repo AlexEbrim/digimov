@@ -123,34 +123,16 @@ def fetch_movie_play_sources(item, movie_id):
 
         master_response.raise_for_status()
 
+        
         lines = master_response.text.splitlines()
         variants = []
+        level_index = 0
 
         for index, line in enumerate(lines):
             line = line.strip()
 
             if not line.startswith("#EXT-X-STREAM-INF:"):
                 continue
-
-            resolution_match = re.search(
-                r"RESOLUTION=(\d+)x(\d+)",
-                line
-            )
-
-            if not resolution_match:
-                continue
-
-            width = int(resolution_match.group(1))
-            height = int(resolution_match.group(2))
-
-            if height >= 900:
-                label = "1080p"
-            elif height >= 650:
-                label = "720p"
-            elif height >= 400:
-                label = "480p"
-            else:
-                label = str(height) + "p"
 
             variant_url = ""
 
@@ -167,14 +149,39 @@ def fetch_movie_play_sources(item, movie_id):
             if not variant_url:
                 continue
 
+            resolution_match = re.search(
+                r"RESOLUTION=(\d+)x(\d+)",
+                line
+            )
+
+            if resolution_match:
+                width = int(resolution_match.group(1))
+                height = int(resolution_match.group(2))
+
+                if height >= 900:
+                    label = "1080p"
+                elif height >= 650:
+                    label = "720p"
+                elif height >= 400:
+                    label = "480p"
+                else:
+                    label = str(height) + "p"
+
+                resolution = f"{width}x{height}"
+            else:
+                label = "کیفیت " + str(level_index + 1)
+                resolution = ""
+
             variants.append({
                 "label": label,
                 "quality": label,
-                "resolution": f"{width}x{height}",
-                "hls_level": len(variants),
+                "resolution": resolution,
+                "hls_level": level_index,
                 "url": master_response.url,
                 "playable": True
             })
+
+            level_index += 1
 
         if variants:
             result.extend(variants)
