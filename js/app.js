@@ -604,7 +604,7 @@ var workerJobId = 0;
 
         var source = movieSources[selectedMovieQualityIndex];
 
-        if (!source || !source.url || source.playable === false) {
+        if (!source || !source.url) {
             alert("کیفیت ذخیره‌شده در دسترس نیست.");
             return;
         }
@@ -3603,7 +3603,7 @@ var workerJobId = 0;
                         resolution: quality.resolution || "",
                         url: quality.url || quality.download_url || "",
                         fromPage: true,
-                        playable: quality.playable === true
+                        playable: !!(quality.url || quality.download_url)
                     });
                 }
 
@@ -3716,7 +3716,7 @@ var workerJobId = 0;
             Number(media.position) > 0 &&
             resumeSource &&
             resumeSource.url &&
-            resumeSource.playable !== false
+            !!resumeSource.url
         );
 
         continueButton.style.opacity =
@@ -4744,17 +4744,14 @@ var workerJobId = 0;
 
                     var selectedSource = movieSources[selectedMovieQualityIndex];
 
-                    if (selectedSource && selectedSource.url &&
-                        selectedSource.playable !== false) {
+                    if (selectedSource && selectedSource.url) {
                         playMedia(
                             activeMedia,
                             false,
                             selectedSource
                         );
-                    } else if (selectedSource) {
-                        alert(
-                            "این کیفیت در سایت موجود است، اما لینک پخش آنلاین آن هنوز در دسترس نیست."
-                        );
+                    } else {
+                        alert("لینک این کیفیت موجود نیست.");
                     }
 
                     return;

@@ -499,7 +499,7 @@ def fetch_movie_page_qualities(item, movie_id):
             "url": download_url,
             "download_url": download_url,
             "fromPage": True,
-            "playable": False
+            "playable": True
         })
 
     return unique
