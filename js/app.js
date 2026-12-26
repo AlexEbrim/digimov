@@ -1794,6 +1794,80 @@ var workerJobId = 0;
         return caption.label || caption.lang || "Subtitle";
     }
 
+    function registerHtml5SubtitleTracks() {
+    var video = getActiveVideo();
+
+    if (!video || !video.textTracks || !playerOpen) return;
+
+    var tracks = video.textTracks;
+    var defaultTrackIndex = -1;
+
+    for (var i = 0; i < tracks.length; i++) {
+        var track = tracks[i];
+
+        if (
+            !track ||
+            (track.kind !== "subtitles" && track.kind !== "captions")
+        ) {
+            continue;
+        }
+
+        var alreadyRegistered = false;
+
+        for (var j = 0; j < playerSubtitleData.length; j++) {
+            if (playerSubtitleData[j] &&
+                playerSubtitleData[j].html5Track === track) {
+                alreadyRegistered = true;
+                break;
+            }
+        }
+
+        track.mode = "hidden";
+
+        if (alreadyRegistered) continue;
+
+        var caption = {
+            label: track.label || track.language || ("Subtitle " + (i + 1)),
+            lang: track.language || "",
+            isHtml5Track: true,
+            default: track.default === true
+        };
+
+        playerCaptions.push(caption);
+
+        playerSubtitleData.push({
+            caption: caption,
+            html5Track: track,
+            cues: [],
+            activeCueIndex: -1
+        });
+
+        if (caption.default && defaultTrackIndex < 0) {
+            defaultTrackIndex = playerCaptions.length - 1;
+        }
+    }
+
+    if (selectedSubtitleIndex < 0 && defaultTrackIndex >= 0) {
+        selectedSubtitleIndex = defaultTrackIndex;
+    }
+
+    updateSubtitleButton();
+
+    if (subtitleMenuOpen) {
+        renderSubtitleMenu();
+    }
+
+    if (!subtitleOverlayTimer && playerCaptions.length) {
+        subtitleOverlayTimer = setInterval(function () {
+            if (!playerOpen || playerEngine !== "html5") return;
+
+            updateSubtitleOverlay(getPlayerCurrentTime() / 1000);
+        }, 200);
+    }
+
+    console.log("[Bisnor HTML5] Subtitle tracks:", tracks.length);
+}
+
     function registerHlsSubtitleTracks(tracks) {
     if (!tracks || !tracks.length || !playerOpen) return;
 
@@ -2026,7 +2100,24 @@ var workerJobId = 0;
         }
 
         var data = playerSubtitleData[selectedSubtitleIndex];
+        if (data && data.html5Track) {
+            var nativeCues = data.html5Track.cues;
+            var updatedCues = [];
 
+            if (nativeCues) {
+                for (var i = 0; i < nativeCues.length; i++) {
+                    var cue = nativeCues[i];
+
+                    updatedCues.push({
+                        start: cue.startTime,
+                        end: cue.endTime,
+                        text: cue.text
+                    });
+                }
+            }
+
+            data.cues = updatedCues;
+        }
         if (!data || !data.cues) {
             overlay.textContent = "";
             overlay.style.display = "none";
@@ -2070,32 +2161,30 @@ var workerJobId = 0;
         overlay.style.display = "block";
     }
 
-    function applyBrowserSubtitleSelection() {
-        var video = getActiveVideo();
+   function applyBrowserSubtitleSelection() {
+    var video = getActiveVideo();
 
-        if (!video || !video.textTracks) return;
+    if (!video || !video.textTracks) return;
 
-        var tracks = video.textTracks;
+    var tracks = video.textTracks;
 
-        for (var i = 0; i < tracks.length; i++) {
-            tracks[i].mode = "disabled";
-        }
-
-        if (selectedSubtitleIndex < 0) return;
-
-        var data = playerSubtitleData[selectedSubtitleIndex];
-
-        if (!data || !data.trackElement) return;
-
-        var selectedTrack = data.trackElement.track;
-
-        for (var j = 0; j < tracks.length; j++) {
-            if (tracks[j] === selectedTrack) {
-                tracks[j].mode = "showing";
-                break;
-            }
-        }
+    for (var i = 0; i < tracks.length; i++) {
+        tracks[i].mode = "disabled";
     }
+
+    if (selectedSubtitleIndex < 0) return;
+
+    var data = playerSubtitleData[selectedSubtitleIndex];
+
+    if (!data) return;
+
+    var selectedTrack = data.html5Track ||
+        (data.trackElement ? data.trackElement.track : null);
+
+    if (!selectedTrack) return;
+
+    selectedTrack.mode = "hidden";
+}
 
     function setSubtitleTrack(index) {
     if (index < -1 || index >= playerCaptions.length) {
@@ -2368,7 +2457,28 @@ var workerJobId = 0;
             if (startPosition > 0 && duration > 0) {
                 seekPlayerTo(Math.min(startPosition, duration));
             }
+
+            if (mode === "html5") {
+                setTimeout(function () {
+                    if (playerOpen && playerEngine === "html5") {
+                        registerHtml5SubtitleTracks();
+                    }
+                }, 100);
+            }
         };
+
+        if (video.textTracks && !video.__bisnorSubtitleListener) {
+            video.__bisnorSubtitleListener = function () {
+                if (playerOpen && playerEngine === "html5") {
+                    setTimeout(registerHtml5SubtitleTracks, 100);
+                }
+            };
+
+            video.textTracks.addEventListener(
+                "addtrack",
+                video.__bisnorSubtitleListener
+            );
+        }
 
         video.onplaying = function () {
             playerPlaying = true;
