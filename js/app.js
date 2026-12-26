@@ -1824,6 +1824,87 @@ function getSubtitleDisplayName(caption) {
     return fallback;
 }
 
+
+function registerBrowserAudioTracks() {
+    if (!playerOpen) return;
+
+    var tracks = [];
+    var isHls = playerEngine === "hls";
+
+    if (isHls && hlsPlayer) {
+        tracks = hlsPlayer.audioTracks || [];
+    } else if (playerEngine === "html5") {
+        var video = getActiveVideo();
+
+        if (video && video.audioTracks) {
+            tracks = video.audioTracks;
+        }
+    } else {
+        return;
+    }
+
+    var engine = isHls ? "hls" : "html5";
+    var existingTracks = [];
+
+    for (var i = 0; i < tracks.length; i++) {
+        var track = tracks[i];
+
+        if (!track) continue;
+
+        var language = track.lang ||
+            track.language ||
+            "";
+
+        var label = track.name ||
+            track.label ||
+            language ||
+            ("Audio " + (i + 1));
+
+        var trackIndex = i;
+
+        var audioTrack = {
+            label: label,
+            lang: language,
+            engine: engine,
+            engineTrackIndex: trackIndex
+        };
+
+        existingTracks.push(audioTrack);
+
+        if (
+            track.enabled === true ||
+            (isHls && hlsPlayer.audioTrack === i)
+        ) {
+            selectedAudioTrackIndex = trackIndex;
+        }
+    }
+
+    if (existingTracks.length) {
+        playerAudioTracks = existingTracks;
+
+        if (
+            selectedAudioTrackIndex < 0 ||
+            selectedAudioTrackIndex >= tracks.length
+        ) {
+            selectedAudioTrackIndex = isHls
+                ? hlsPlayer.audioTrack
+                : 0;
+        }
+    }
+
+    updateSubtitleButton();
+
+    if (subtitleMenuOpen) {
+        renderSubtitleMenu();
+    }
+
+    console.log(
+        "[Bisnor Browser] Audio tracks:",
+        playerAudioTracks
+    );
+}
+
+
     function registerHtml5SubtitleTracks() {
     var video = getActiveVideo();
 
@@ -2006,8 +2087,9 @@ function registerAvPlaySubtitleTracks() {
                 playerAudioTracks.push({
                     label: label,
                     lang: language,
-                    avplayTrackIndex: track.index,
-                    active: isActive
+                    engine: "avplay",
+                    engineTrackIndex: track.index,
+                    avplayTrackIndex: track.index
                 });
 
                 if (isActive) {
@@ -2186,11 +2268,13 @@ function renderSubtitleMenu() {
                 audioTrack.lang ||
                 ("Audio " + (a + 1));
 
-            if (
-                audioTrack.avplayTrackIndex === selectedAudioTrackIndex
-            ) {
-                audioOption.className += " active";
-            }
+            var audioIndex = audioTrack.engineTrackIndex !== undefined
+    ? audioTrack.engineTrackIndex
+    : audioTrack.avplayTrackIndex;
+
+if (audioIndex === selectedAudioTrackIndex) {
+    audioOption.className += " active";
+}
 
             audioSection.appendChild(audioOption);
         }
@@ -2210,13 +2294,11 @@ function renderSubtitleMenu() {
 }
 
 
+
 function setAudioTrack(index) {
     if (
         index < 0 ||
-        index >= playerAudioTracks.length ||
-        playerEngine !== "avplay" ||
-        !window.webapis ||
-        !webapis.avplay
+        index >= playerAudioTracks.length
     ) {
         return;
     }
@@ -2226,25 +2308,64 @@ function setAudioTrack(index) {
     if (!selectedTrack) return;
 
     try {
-        webapis.avplay.setSelectTrack(
-            "AUDIO",
-            selectedTrack.avplayTrackIndex
-        );
+        if (
+            selectedTrack.engine === "avplay" ||
+            (playerEngine === "avplay" && selectedTrack.avplayTrackIndex !== undefined)
+        ) {
+            webapis.avplay.setSelectTrack(
+                "AUDIO",
+                selectedTrack.avplayTrackIndex
+            );
 
-        selectedAudioTrackIndex = selectedTrack.avplayTrackIndex;
+            selectedAudioTrackIndex =
+                selectedTrack.avplayTrackIndex;
 
-        console.log(
-            "[Bisnor AVPlay] Audio track selected:",
-            selectedTrack.label,
-            selectedTrack.avplayTrackIndex
-        );
+        } else if (
+            selectedTrack.engine === "hls" &&
+            playerEngine === "hls" &&
+            hlsPlayer
+        ) {
+            hlsPlayer.audioTrack =
+                selectedTrack.engineTrackIndex;
+
+            selectedAudioTrackIndex =
+                selectedTrack.engineTrackIndex;
+
+        } else if (
+            selectedTrack.engine === "html5" &&
+            playerEngine === "html5"
+        ) {
+            var video = getActiveVideo();
+
+            if (!video || !video.audioTracks) return;
+
+            for (var i = 0; i < video.audioTracks.length; i++) {
+                video.audioTracks[i].enabled =
+                    i === selectedTrack.engineTrackIndex;
+            }
+
+            selectedAudioTrackIndex =
+                selectedTrack.engineTrackIndex;
+
+        } else {
+            return;
+        }
 
         renderSubtitleMenu();
 
+        console.log(
+            "[Bisnor Player] Audio selected:",
+            selectedTrack.label
+        );
+
     } catch (e) {
-        console.log("[Bisnor AVPlay] Audio selection error:", e.message);
+        console.log(
+            "[Bisnor Player] Audio selection error:",
+            e.message
+        );
     }
 }
+
 
 function cycleAudioTrack(direction) {
     if (!playerAudioTracks.length) return;
@@ -2253,8 +2374,11 @@ function cycleAudioTrack(direction) {
 
     for (var i = 0; i < playerAudioTracks.length; i++) {
         if (
-            playerAudioTracks[i].avplayTrackIndex ===
-            selectedAudioTrackIndex
+            (
+    playerAudioTracks[i].engineTrackIndex !== undefined
+        ? playerAudioTracks[i].engineTrackIndex
+        : playerAudioTracks[i].avplayTrackIndex
+) === selectedAudioTrackIndex
         ) {
             currentIndex = i;
             break;
@@ -2791,13 +2915,15 @@ subtitleMenuSection = "subtitles";
                 seekPlayerTo(Math.min(startPosition, duration));
             }
 
-            if (mode === "html5") {
-                setTimeout(function () {
-                    if (playerOpen && playerEngine === "html5") {
-                        registerHtml5SubtitleTracks();
-                    }
-                }, 100);
-            }
+            setTimeout(function () {
+                if (!playerOpen || playerEngine !== mode) return;
+
+                if (mode === "html5") {
+                    registerHtml5SubtitleTracks();
+                }
+
+                registerBrowserAudioTracks();
+            }, 300);
         };
 
         if (video.textTracks && !video.__bisnorSubtitleListener) {
@@ -2895,6 +3021,24 @@ subtitleMenuSection = "subtitles";
                     autoStartLoad: true,
                     debug: false,
                     renderTextTracksNatively: false
+                });
+
+                hlsPlayer.on(Hls.Events.AUDIO_TRACKS_UPDATED, function (event, data) {
+                    if (!playerOpen || playerEngine !== "hls") return;
+
+                    registerBrowserAudioTracks();
+                });
+
+                hlsPlayer.on(Hls.Events.AUDIO_TRACK_SWITCHED, function (event, data) {
+                    if (!playerOpen || playerEngine !== "hls") return;
+
+                    if (data && typeof data.id === "number") {
+                        selectedAudioTrackIndex = data.id;
+                    }
+
+                    if (subtitleMenuOpen) {
+                        renderSubtitleMenu();
+                    }
                 });
 
                 hlsPlayer.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,
