@@ -1903,17 +1903,3 @@ button {
     align-items: stretch;
     gap: 7px;
 }
-
-.subtitle-option {
-    width: 100%;
-    margin: 0;
-    padding: 9px 14px;
-    text-align: center;
-    box-sizing: border-box;
-}
-
-.subtitle-option.active {
-    border-color: #d8bd62;
-    background: rgba(216,189,98,.16);
-    color: #ffdf57;
-}
