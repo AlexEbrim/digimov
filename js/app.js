@@ -3700,8 +3700,22 @@ var workerJobId = 0;
                     setDetailTrailer(media);
                 }
 
-               media.sources = extractMovieSources(detail);
+                media.sources = extractMovieSources(detail);
+                var playQualities = detail.play_qualities || [];
 
+                for (var i = 0; i < playQualities.length; i++) {
+                    var quality = playQualities[i];
+
+                    media.sources.push({
+                        label: quality.label || quality.quality || "پخش آنلاین",
+                        quality: quality.quality || quality.label || "",
+                        resolution: quality.resolution || "",
+                        hls_level: quality.hls_level,
+                        url: quality.url || "",
+                        playable: quality.playable !== false,
+                        fromPage: false
+                    });
+                }
                 var pageQualities = detail.qualities || [];
 
                 for (var i = 0; i < pageQualities.length; i++) {
