@@ -2329,7 +2329,52 @@ var workerJobId = 0;
         var video = getActiveVideo();
         var playerStatus = document.getElementById("player-status");
         var avElement = document.getElementById("av-player");
+        [
+    "loadstart",
+    "loadedmetadata",
+    "loadeddata",
+    "canplay",
+    "canplaythrough",
+    "play",
+    "playing",
+    "waiting",
+    "stalled",
+    "suspend",
+    "seeking",
+    "seeked",
+    "timeupdate",
+    "error"
+].forEach(function (eventName) {
+    video.addEventListener(eventName, function () {
+        var ranges = [];
 
+        for (var i = 0; i < video.buffered.length; i++) {
+            ranges.push({
+                start: video.buffered.start(i),
+                end: video.buffered.end(i)
+            });
+        }
+
+        console.log("[Bisnor VIDEO EVENT]", {
+            event: eventName,
+            currentTime: video.currentTime,
+            paused: video.paused,
+            readyState: video.readyState,
+            networkState: video.networkState,
+            duration: video.duration,
+            videoWidth: video.videoWidth,
+            videoHeight: video.videoHeight,
+            buffered: ranges,
+            error: video.error ? {
+                code: video.error.code,
+                message: video.error.message
+            } : null,
+            decodedFrames: video.getVideoPlaybackQuality
+                ? video.getVideoPlaybackQuality().totalVideoFrames
+                : video.webkitDecodedFrameCount
+        });
+    });
+});
         if (!video) {
             playerStatus.textContent = "عنصر HTML5 Video پیدا نشد.";
             return;
@@ -2596,6 +2641,21 @@ var workerJobId = 0;
                 });
 
                 hlsPlayer.on(Hls.Events.ERROR, function (event, data) {
+                    console.error("[Bisnor HLS ERROR DETAIL]", {
+    fatal: data.fatal,
+    type: data.type,
+    details: data.details,
+    reason: data.reason,
+    error: data.error ? data.error.message : null,
+    response: data.response ? {
+        code: data.response.code,
+        text: data.response.text
+    } : null,
+    frag: data.frag ? {
+        sn: data.frag.sn,
+        type: data.frag.type
+    } : null
+});
                     if (!data.fatal) return;
 
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -3590,24 +3650,32 @@ var workerJobId = 0;
                     setDetailTrailer(media);
                 }
 
-                media.sources = extractMovieSources(detail);
+                media.sources = [];
 
-                if (!media.sources.length && detail.qualities &&
-                    detail.qualities.length) {
-                    media.sources = [];
-
+                if (detail.qualities && detail.qualities.length) {
                     for (var i = 0; i < detail.qualities.length; i++) {
                         var quality = detail.qualities[i];
+
+                        if (!quality || !quality.url || quality.playable === false) {
+                            continue;
+                        }
 
                         media.sources.push({
                             label: quality.label || quality.quality || "کیفیت نامشخص",
                             quality: quality.quality || quality.label || "",
                             resolution: quality.resolution || "",
-                            url: quality.url || "",
+                            hls_level: quality.hls_level !== undefined
+                                ? Number(quality.hls_level)
+                                : -1,
+                            url: quality.url,
                             fromPage: true,
-                            playable: quality.playable === true
+                            playable: true
                         });
                     }
+                }
+
+                if (!media.sources.length) {
+                    media.sources = extractMovieSources(detail);
                 }
 
                 media.needSubscription = detail.need_subscription === true;
