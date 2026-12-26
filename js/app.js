@@ -540,6 +540,27 @@ var workerJobId = 0;
     function continueWatching() {
         if (!activeMedia || continueButton.disabled) return;
 
+        var latestItems = loadRecentMedia();
+        var mediaId = String(activeMedia.id || activeMedia.title);
+        var mediaType = activeMedia.type === "serie" ? "serie" : "movie";
+
+        for (var i = 0; i < latestItems.length; i++) {
+            var item = latestItems[i];
+
+            if (
+                String(item.id || item.title) === mediaId &&
+                item.type === mediaType
+            ) {
+                activeMedia.position = item.position || 0;
+                activeMedia.duration = item.duration || 0;
+                activeMedia.lastSeasonTitle = item.lastSeasonTitle || "";
+                activeMedia.lastQualityTitle = item.lastQualityTitle || "";
+                activeMedia.lastEpisodeTitle = item.lastEpisodeTitle || "";
+                activeMedia.lastEpisodeIndex = item.lastEpisodeIndex || 0;
+                break;
+            }
+        }
+
         var position = activeMedia.position || 0;
         var duration = activeMedia.duration || 0;
 
@@ -4041,6 +4062,49 @@ function setSubtitleTrack(index) {
         updateDetailsSelection();
     }
 
+        function mergeRecentPlayback(media) {
+    if (!media) return media;
+
+    var items = loadRecentMedia();
+    var type = media.type === "serie" ? "serie" : "movie";
+    var mediaId = String(media.id || "");
+    var mediaTitle = String(media.title || "");
+
+    for (var i = 0; i < items.length; i++) {
+        var item = items[i];
+
+        if (item.type !== type) continue;
+
+        var sameId = mediaId &&
+            String(item.id || "") === mediaId;
+
+        var sameTitle = mediaTitle &&
+            String(item.title || "") === mediaTitle;
+
+        if (!sameId && !sameTitle) continue;
+
+        var merged = {};
+
+        for (var key in media) {
+            if (media.hasOwnProperty(key)) {
+                merged[key] = media[key];
+            }
+        }
+
+        merged.position = Number(item.position) || 0;
+        merged.duration = Number(item.duration) || 0;
+        merged.lastQualityLabel = item.lastQualityLabel || "";
+        merged.lastSeasonTitle = item.lastSeasonTitle || "";
+        merged.lastQualityTitle = item.lastQualityTitle || "";
+        merged.lastEpisodeTitle = item.lastEpisodeTitle || "";
+        merged.lastEpisodeIndex = Number(item.lastEpisodeIndex) || 0;
+
+        return merged;
+    }
+
+    return media;
+}
+
     function openDetails(media, loadTrailer) {
         media = media || currentMedia();
         console.log("[SEARCH DETAIL DEBUG]", {
@@ -4050,7 +4114,7 @@ function setSubtitleTrack(index) {
             media: media
         });
         if (!media) return;
-
+        media = mergeRecentPlayback(media);
         activeMedia = media;
         detailOpen = true;
 
