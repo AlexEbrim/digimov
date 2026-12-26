@@ -1172,6 +1172,7 @@ class Handler(BaseHTTPRequestHandler):
                 "error": "Could not load series"
             })
 
+    
     def play_episode(self, query):
         session_id = self.headers.get("X-Session-ID", "")
         item = get_session(session_id)
@@ -1193,65 +1194,61 @@ class Handler(BaseHTTPRequestHandler):
         try:
             post_id = int(query.get("post_id", ["0"])[0])
             season_key = int(query.get("season_key", ["0"])[0])
-            episode = int(query.get("episode", ["1"])[0])
+            episode_number = int(query.get("episode", ["1"])[0])
             quality_index = int(query.get("quality_index", ["0"])[0])
 
-            if (
-                post_id <= 0
-                or season_key < 0
-                or episode < 1
-                or quality_index < 0
-            ):
+            if post_id <= 0 or season_key < 0 or episode_number < 1 or quality_index < 0:
                 raise ValueError("Invalid playback parameters")
 
-            data = fetch_series_mv_data(
-                item,
-                post_id,
-                season_id=season_key + 1,
-                part_id=episode
-            )
+            # Read the same season and quality data used by the series selector.
+            seasons = fetch_series_page_data(item, post_id)
 
-            season = get_series_season(
-                data,
-                season_key,
-                quality_index
-            )
+            matching_seasons = [
+                season for season in seasons
+                if season["season_key"] == season_key
+            ]
 
-            if not season:
+            if quality_index >= len(matching_seasons):
                 json_response(self, 404, {
                     "success": False,
                     "error": "Season or quality not found"
                 })
                 return
 
-            episodes = season.get("items", [])
+            selected_season = matching_seasons[quality_index]
+            episodes = selected_season.get("items") or []
 
-            if episode > len(episodes):
+            if episode_number > len(episodes):
                 json_response(self, 404, {
                     "success": False,
                     "error": "Episode not found"
                 })
                 return
 
-            selected = episodes[episode - 1]
-            sources = selected.get("sources") or []
+            selected = episodes[episode_number - 1]
+            download_url = selected.get("download_url", "")
 
-            if not selected.get("playable") or not sources:
+            if not download_url:
                 json_response(self, 404, {
                     "success": False,
-                    "error": "No playable source found"
+                    "error": "Episode download link not found"
                 })
                 return
+
+            quality = selected_season.get("quality", "")
 
             json_response(self, 200, {
                 "success": True,
                 "postId": post_id,
                 "season_key": season_key,
-                "episode": episode,
+                "episode": episode_number,
                 "title": selected.get("title", ""),
-                "image": selected.get("image", ""),
-                "sources": sources,
-                "captions": selected.get("captions") or []
+                "sources": [{
+                    "url": download_url,
+                    "label": quality,
+                    "quality": quality
+                }],
+                "captions": []
             })
 
         except PermissionError as exc:
