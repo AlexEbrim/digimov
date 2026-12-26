@@ -34,127 +34,9 @@ SESSION_FILE = "/opt/digimoviez-session/sessions.json"
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
 
-def get_hls_video_codec(codecs):
-    if not codecs:
-        return "نامشخص"
-
-    codec_list = [value.strip().lower() for value in codecs.split(",")]
-
-    for codec in codec_list:
-        if codec.startswith(("avc1", "avc3")):
-            return "H.264"
-        if codec.startswith(("hvc1", "hev1")):
-            return "HEVC"
-        if codec.startswith("av01"):
-            return "AV1"
-        if codec.startswith("vp09"):
-            return "VP9"
-        if codec.startswith(("vp8", "vp08")):
-            return "VP8"
-
-    return "نامشخص"
-
-
-def get_hls_attribute(line, name):
-    match = re.search(
-        r'(?:^|[, :])' + re.escape(name) + r'=(?:"([^"]*)"|([^,]*))',
-        line
-    )
-
-    if not match:
-        return ""
-
-    return (match.group(1) if match.group(1) is not None else match.group(2)).strip()
-
-
-def fetch_hls_variant_metadata(item, variant_url, master_url, stream_info):
-    metadata = {
-        "video_codec": get_hls_video_codec(
-            get_hls_attribute(stream_info, "CODECS")
-        ),
-        "codecs": get_hls_attribute(stream_info, "CODECS"),
-        "bandwidth": 0,
-        "average_bandwidth": 0,
-        "frame_rate": 0,
-        "media_file": "",
-        "media_path": "",
-        "variant_playlist_url": variant_url
-    }
-
-    try:
-        metadata["bandwidth"] = int(
-            get_hls_attribute(stream_info, "BANDWIDTH") or 0
-        )
-    except (TypeError, ValueError):
-        pass
-
-    try:
-        metadata["average_bandwidth"] = int(
-            get_hls_attribute(stream_info, "AVERAGE-BANDWIDTH") or 0
-        )
-    except (TypeError, ValueError):
-        pass
-
-    try:
-        metadata["frame_rate"] = float(
-            get_hls_attribute(stream_info, "FRAME-RATE") or 0
-        )
-    except (TypeError, ValueError):
-        pass
-
-    try:
-        playlist_response = item["http"].get(
-            variant_url,
-            headers={
-                "Referer": master_url,
-                "Accept": "application/vnd.apple.mpegurl,application/x-mpegURL,*/*"
-            },
-            timeout=15
-        )
-        playlist_response.raise_for_status()
-
-        media_lines = playlist_response.text.splitlines()
-        media_uri = ""
-
-        # اولویت با فایل رسانه واقعی در Segmentهاست.
-        for media_line in media_lines:
-            media_line = media_line.strip()
-
-            if not media_line or media_line.startswith("#"):
-                continue
-
-            media_uri = urljoin(playlist_response.url, media_line)
-            break
-
-        # اگر Segment مستقیمی پیدا نشد، URI مربوط به EXT-X-MAP را بررسی کن.
-        if not media_uri:
-            for media_line in media_lines:
-                media_line = media_line.strip()
-
-                if not media_line.startswith("#EXT-X-MAP:"):
-                    continue
-
-                map_uri = get_hls_attribute(media_line, "URI")
-                if map_uri:
-                    media_uri = urljoin(playlist_response.url, map_uri)
-                    break
-
-        if media_uri:
-            metadata["media_path"] = media_uri
-            metadata["media_file"] = (
-                urlparse(media_uri).path.rstrip("/").split("/")[-1]
-            )
-
-    except Exception as error:
-        print(
-            "[DigiMoviez HLS Metadata] Variant inspection failed: "
-            + str(error)
-        )
-
-    return metadata
-
 
 def fetch_movie_play_sources(item, movie_id):
+   
     if not item.get("logged_in"):
         raise PermissionError("User is not logged in")
 
@@ -241,6 +123,7 @@ def fetch_movie_play_sources(item, movie_id):
 
         master_response.raise_for_status()
 
+        
         lines = master_response.text.splitlines()
         variants = []
         level_index = 0
@@ -289,45 +172,13 @@ def fetch_movie_play_sources(item, movie_id):
                 label = "کیفیت " + str(level_index + 1)
                 resolution = ""
 
-            metadata = fetch_hls_variant_metadata(
-                item,
-                variant_url,
-                master_response.url,
-                line
-            )
-
-            average_bandwidth = metadata["average_bandwidth"]
-            bandwidth = metadata["bandwidth"]
-            frame_rate = metadata["frame_rate"]
-
-            bitrate = average_bandwidth or bandwidth
-            bitrate_label = (
-                f"{bitrate / 1000000:.2f} Mbps"
-                if bitrate else ""
-            )
-
-            display_parts = [
-                label,
-                metadata["video_codec"]
-            ]
-
-            if bitrate_label:
-                display_parts.append(bitrate_label)
-
-            if frame_rate:
-                display_parts.append(f"{frame_rate:g} FPS")
-
-            display_label = " • ".join(display_parts)
-
             variants.append({
                 "label": label,
                 "quality": label,
-                "display_label": display_label,
                 "resolution": resolution,
                 "hls_level": level_index,
                 "url": master_response.url,
-                "playable": True,
-                **metadata
+                "playable": True
             })
 
             level_index += 1
@@ -358,7 +209,6 @@ def fetch_movie_play_sources(item, movie_id):
 
         seen.add(source_key)
         unique.append(source)
-
     return unique
 
 def save_sessions():
