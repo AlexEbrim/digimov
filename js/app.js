@@ -3590,24 +3590,21 @@ var workerJobId = 0;
                     setDetailTrailer(media);
                 }
 
-                media.sources = extractMovieSources(detail);
+               media.sources = extractMovieSources(detail);
 
-                if (!media.sources.length && detail.qualities &&
-                    detail.qualities.length) {
-                    media.sources = [];
+                var pageQualities = detail.qualities || [];
 
-                    for (var i = 0; i < detail.qualities.length; i++) {
-                        var quality = detail.qualities[i];
+                for (var i = 0; i < pageQualities.length; i++) {
+                    var quality = pageQualities[i];
 
-                        media.sources.push({
-                            label: quality.label || quality.quality || "کیفیت نامشخص",
-                            quality: quality.quality || quality.label || "",
-                            resolution: quality.resolution || "",
-                            url: quality.url || "",
-                            fromPage: true,
-                            playable: quality.playable === true
-                        });
-                    }
+                    media.sources.push({
+                        label: quality.label || quality.quality || "کیفیت نامشخص",
+                        quality: quality.quality || quality.label || "",
+                        resolution: quality.resolution || "",
+                        url: quality.url || quality.download_url || "",
+                        fromPage: true,
+                        playable: quality.playable === true
+                    });
                 }
 
                 media.needSubscription = detail.need_subscription === true;

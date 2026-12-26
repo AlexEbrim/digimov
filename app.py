@@ -446,7 +446,8 @@ class MovieQualityParser(HTMLParser):
 
             if label and download_url:
                 self.items.append({
-                    "label": label
+                    "label": label,
+                    "download_url": download_url
                 })
 
             self.current = None
@@ -484,15 +485,20 @@ def fetch_movie_page_qualities(item, movie_id):
 
     for quality in parser.items:
         label = quality["label"]
+        download_url = urljoin(response.url, quality["download_url"])
         key = label.lower()
 
         if key in seen:
             continue
 
         seen.add(key)
+
         unique.append({
             "label": label,
-            "from_page": True,
+            "quality": label,
+            "url": download_url,
+            "download_url": download_url,
+            "fromPage": True,
             "playable": False
         })
 
@@ -1449,23 +1455,31 @@ class Handler(BaseHTTPRequestHandler):
                 })
                 return
 
-            current_stage = "play_sources"
-            quality_started_at = time.monotonic()
+            current_stage = "movie_qualities"
 
             try:
-                qualities = fetch_movie_play_sources(item, movie_id)
-
+                page_qualities = fetch_movie_page_qualities(item, movie_id)
             except PermissionError:
                 raise
-
             except Exception as quality_error:
+                print("[MOVIE PAGE QUALITIES ERROR]", repr(quality_error))
+                page_qualities = []
 
-                qualities = []
+            current_stage = "play_sources"
+
+            try:
+                play_qualities = fetch_movie_play_sources(item, movie_id)
+            except PermissionError:
+                raise
+            except Exception as quality_error:
+                print("[MOVIE PLAY SOURCES ERROR]", repr(quality_error))
+                play_qualities = []
 
             json_response(self, 200, {
                 "success": True,
                 "detail": data,
-                "qualities": qualities
+                "qualities": page_qualities,
+                "play_qualities": play_qualities
             })
 
         except PermissionError as exc:

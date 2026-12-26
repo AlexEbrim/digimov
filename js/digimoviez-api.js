@@ -248,6 +248,7 @@
                 }
 
                 response.detail.qualities = response.qualities || [];
+response.detail.play_qualities = response.play_qualities || [];
 
                 console.log("[DigiMoviez Movie Detail] Success:", {
                     movieId: movieId,
