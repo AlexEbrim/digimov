@@ -2329,52 +2329,7 @@ var workerJobId = 0;
         var video = getActiveVideo();
         var playerStatus = document.getElementById("player-status");
         var avElement = document.getElementById("av-player");
-        [
-    "loadstart",
-    "loadedmetadata",
-    "loadeddata",
-    "canplay",
-    "canplaythrough",
-    "play",
-    "playing",
-    "waiting",
-    "stalled",
-    "suspend",
-    "seeking",
-    "seeked",
-    "timeupdate",
-    "error"
-].forEach(function (eventName) {
-    video.addEventListener(eventName, function () {
-        var ranges = [];
 
-        for (var i = 0; i < video.buffered.length; i++) {
-            ranges.push({
-                start: video.buffered.start(i),
-                end: video.buffered.end(i)
-            });
-        }
-
-        console.log("[Bisnor VIDEO EVENT]", {
-            event: eventName,
-            currentTime: video.currentTime,
-            paused: video.paused,
-            readyState: video.readyState,
-            networkState: video.networkState,
-            duration: video.duration,
-            videoWidth: video.videoWidth,
-            videoHeight: video.videoHeight,
-            buffered: ranges,
-            error: video.error ? {
-                code: video.error.code,
-                message: video.error.message
-            } : null,
-            decodedFrames: video.getVideoPlaybackQuality
-                ? video.getVideoPlaybackQuality().totalVideoFrames
-                : video.webkitDecodedFrameCount
-        });
-    });
-});
         if (!video) {
             playerStatus.textContent = "عنصر HTML5 Video پیدا نشد.";
             return;
@@ -2498,7 +2453,7 @@ var workerJobId = 0;
                     debug: false,
                     renderTextTracksNatively: false
                 });
-var failedHlsLevels = {};
+
                 hlsPlayer.on(Hls.Events.SUBTITLE_TRACKS_UPDATED,
                     function (event, data) {
                         if (!playerOpen || playerEngine !== "hls") return;
@@ -2640,128 +2595,39 @@ var failedHlsLevels = {};
                     beginPlayback();
                 });
 
-             
-hlsPlayer.on(Hls.Events.ERROR, function (event, data) {
-    console.error("[Bisnor HLS ERROR DETAIL]", {
-        fatal: data.fatal,
-        type: data.type,
-        details: data.details,
-        reason: data.reason,
-        error: data.error ? data.error.message : null,
-        response: data.response ? {
-            code: data.response.code,
-            text: data.response.text
-        } : null,
-        level: data.level,
-        frag: data.frag ? {
-            sn: data.frag.sn,
-            type: data.frag.type
-        } : null
-    });
+                hlsPlayer.on(Hls.Events.ERROR, function (event, data) {
+                    if (!data.fatal) return;
 
-    if (!data.fatal) return;
+                    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                        playerStatus.textContent = "خطای ارتباط با استریم؛ تلاش مجدد...";
 
-    var details = String(data.details || "");
-    var errorDetails = Hls.ErrorDetails || {};
+                        try {
+                            hlsPlayer.startLoad();
+                        } catch (e) { }
 
-    var isLevelPlaylistError =
-        (
-            errorDetails.LEVEL_LOAD_ERROR &&
-            data.details === errorDetails.LEVEL_LOAD_ERROR
-        ) ||
-        (
-            errorDetails.LEVEL_LOAD_TIMEOUT &&
-            data.details === errorDetails.LEVEL_LOAD_TIMEOUT
-        ) ||
-        /levelLoad(Error|TimeOut)/i.test(details);
+                        return;
+                    }
 
-    if (
-        isLevelPlaylistError &&
-        hlsPlayer &&
-        hlsPlayer.levels &&
-        hlsPlayer.levels.length > 1
-    ) {
-        var failedLevel = typeof data.level === "number"
-            ? data.level
-            : hlsPlayer.currentLevel;
+                    if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        playerStatus.textContent = "خطای رمزگشایی ویدئو؛ تلاش برای بازیابی...";
 
-        if (failedLevel >= 0) {
-            failedHlsLevels[failedLevel] = true;
-        }
+                        try {
+                            hlsPlayer.recoverMediaError();
+                        } catch (e) {
+                            playerPlaying = false;
+                            playerStatus.textContent = "این استریم با دستگاه سازگار نیست.";
+                        }
 
-        var firstCandidate = failedLevel >= 0
-            ? failedLevel + 1
-            : 0;
+                        return;
+                    }
 
-        var fallbackLevel = -1;
+                    playerPlaying = false;
+                    playerPaused = false;
+                    playerStatus.textContent =
+                        "خطای غیرقابل بازیابی HLS: " + data.details;
 
-        for (var i = 0; i < hlsPlayer.levels.length; i++) {
-            var candidate =
-                (firstCandidate + i) % hlsPlayer.levels.length;
-
-            if (!failedHlsLevels[candidate]) {
-                fallbackLevel = candidate;
-                break;
-            }
-        }
-
-        if (fallbackLevel >= 0) {
-            console.log(
-                "[Bisnor HLS] Switching to fallback level:",
-                fallbackLevel
-            );
-
-            playerStatus.textContent =
-                "این کیفیت در دسترس نیست؛ امتحان کیفیت بعدی...";
-
-            hlsPlayer.currentLevel = fallbackLevel;
-            hlsPlayer.startLoad();
-            return;
-        }
-
-        playerPlaying = false;
-        playerStatus.textContent =
-            "کیفیت‌های این استریم در دسترس نیستند.";
-
-        updatePlayerControls();
-        return;
-    }
-
-    if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        playerStatus.textContent =
-            "خطای ارتباط با استریم؛ تلاش مجدد...";
-
-        try {
-            hlsPlayer.startLoad();
-        } catch (e) { }
-
-        return;
-    }
-
-    if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        playerStatus.textContent =
-            "خطای رمزگشایی ویدئو؛ تلاش برای بازیابی...";
-
-        try {
-            hlsPlayer.recoverMediaError();
-        } catch (e) {
-            playerPlaying = false;
-            playerStatus.textContent =
-                "این استریم با دستگاه سازگار نیست.";
-        }
-
-        return;
-    }
-
-    playerPlaying = false;
-    playerPaused = false;
-
-    playerStatus.textContent =
-        "خطای غیرقابل بازیابی HLS: " + data.details;
-
-    updatePlayerControls();
-});
-
+                    updatePlayerControls();
+                });
 
                 playerStatus.textContent = "در حال دریافت ...";
                 hlsPlayer.attachMedia(video);
@@ -3724,32 +3590,24 @@ hlsPlayer.on(Hls.Events.ERROR, function (event, data) {
                     setDetailTrailer(media);
                 }
 
-                media.sources = [];
+                media.sources = extractMovieSources(detail);
 
-                if (detail.qualities && detail.qualities.length) {
+                if (!media.sources.length && detail.qualities &&
+                    detail.qualities.length) {
+                    media.sources = [];
+
                     for (var i = 0; i < detail.qualities.length; i++) {
                         var quality = detail.qualities[i];
-
-                        if (!quality || !quality.url || quality.playable === false) {
-                            continue;
-                        }
 
                         media.sources.push({
                             label: quality.label || quality.quality || "کیفیت نامشخص",
                             quality: quality.quality || quality.label || "",
                             resolution: quality.resolution || "",
-                            hls_level: quality.hls_level !== undefined
-                                ? Number(quality.hls_level)
-                                : -1,
-                            url: quality.url,
+                            url: quality.url || "",
                             fromPage: true,
-                            playable: true
+                            playable: quality.playable === true
                         });
                     }
-                }
-
-                if (!media.sources.length) {
-                    media.sources = extractMovieSources(detail);
                 }
 
                 media.needSubscription = detail.need_subscription === true;
