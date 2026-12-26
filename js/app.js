@@ -2210,75 +2210,75 @@ var workerJobId = 0;
 
 
     function renderSubtitleMenu() {
-    var container = document.getElementById("player-subtitle-options");
-    if (!container) return;
+        var container = document.getElementById("player-subtitle-options");
+        if (!container) return;
 
-    container.innerHTML = "";
+        container.innerHTML = "";
 
-    var subtitleSection = document.createElement("div");
-    subtitleSection.className = "subtitle-menu-section";
+        var subtitleSection = document.createElement("div");
+        subtitleSection.className = "subtitle-menu-section";
 
-    var subtitleHeading = document.createElement("div");
-    subtitleHeading.className = "subtitle-section-heading";
-    subtitleHeading.textContent = "زیرنویس";
-    subtitleSection.appendChild(subtitleHeading);
+        var subtitleHeading = document.createElement("div");
+        subtitleHeading.className = "subtitle-section-heading";
+        subtitleHeading.textContent = "زیرنویس";
+        subtitleSection.appendChild(subtitleHeading);
 
-    var offOption = document.createElement("div");
-    offOption.className = "subtitle-option";
-    offOption.textContent = "خاموش";
-    if (selectedSubtitleIndex < 0) offOption.className += " active";
-    subtitleSection.appendChild(offOption);
+        var offOption = document.createElement("div");
+        offOption.className = "subtitle-option";
+        offOption.textContent = "خاموش";
+        if (selectedSubtitleIndex < 0) offOption.className += " active";
+        subtitleSection.appendChild(offOption);
 
-    for (var i = 0; i < playerCaptions.length; i++) {
-        var caption = playerCaptions[i];
-        var option = document.createElement("div");
-        option.className = "subtitle-option";
-        option.textContent = getSubtitleDisplayName(caption);
-        if (i === selectedSubtitleIndex) option.className += " active";
-        subtitleSection.appendChild(option);
-    }
-
-    container.appendChild(subtitleSection);
-
-    if (playerAudioTracks.length) {
-        var audioSection = document.createElement("div");
-        audioSection.className = "subtitle-menu-section";
-
-        var audioHeading = document.createElement("div");
-        audioHeading.className = "subtitle-section-heading";
-        audioHeading.textContent = "انتخاب صوت";
-        audioSection.appendChild(audioHeading);
-
-        for (var a = 0; a < playerAudioTracks.length; a++) {
-            var audioTrack = playerAudioTracks[a];
-            var audioOption = document.createElement("div");
-            audioOption.className = "subtitle-option";
-            audioOption.textContent = audioTrack.label || audioTrack.lang || ("Audio " + (a + 1));
-
-            var audioIndex = audioTrack.engineTrackIndex !== undefined
-                ? audioTrack.engineTrackIndex
-                : audioTrack.avplayTrackIndex;
-
-            if (audioIndex === selectedAudioTrackIndex) {
-                audioOption.className += " active";
-            }
-
-            audioSection.appendChild(audioOption);
+        for (var i = 0; i < playerCaptions.length; i++) {
+            var caption = playerCaptions[i];
+            var option = document.createElement("div");
+            option.className = "subtitle-option";
+            option.textContent = getSubtitleDisplayName(caption);
+            if (i === selectedSubtitleIndex) option.className += " active";
+            subtitleSection.appendChild(option);
         }
 
-        container.appendChild(audioSection);
-    }
+        container.appendChild(subtitleSection);
 
-    var sections = container.querySelectorAll(".subtitle-menu-section");
+        if (playerAudioTracks.length) {
+            var audioSection = document.createElement("div");
+            audioSection.className = "subtitle-menu-section";
 
-    for (var s = 0; s < sections.length; s++) {
-        sections[s].classList.toggle(
-            "selected-section",
-            (s === 0 && subtitleMenuSection === "subtitles") ||
-            (s === 1 && subtitleMenuSection === "audio")
-        );
+            var audioHeading = document.createElement("div");
+            audioHeading.className = "subtitle-section-heading";
+            audioHeading.textContent = "انتخاب صوت";
+            audioSection.appendChild(audioHeading);
+
+            for (var a = 0; a < playerAudioTracks.length; a++) {
+                var audioTrack = playerAudioTracks[a];
+                var audioOption = document.createElement("div");
+                audioOption.className = "subtitle-option";
+                audioOption.textContent = audioTrack.label || audioTrack.lang || ("Audio " + (a + 1));
+
+                var audioIndex = audioTrack.engineTrackIndex !== undefined
+                    ? audioTrack.engineTrackIndex
+                    : audioTrack.avplayTrackIndex;
+
+                if (audioIndex === selectedAudioTrackIndex) {
+                    audioOption.className += " active";
+                }
+
+                audioSection.appendChild(audioOption);
+            }
+
+            container.appendChild(audioSection);
+        }
+
+        var sections = container.querySelectorAll(".subtitle-menu-section");
+
+        for (var s = 0; s < sections.length; s++) {
+            sections[s].classList.toggle(
+                "selected-section",
+                (s === 0 && subtitleMenuSection === "subtitles") ||
+                (s === 1 && subtitleMenuSection === "audio")
+            );
+        }
     }
-}
 
 
 
