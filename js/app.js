@@ -3078,7 +3078,7 @@ var workerJobId = 0;
                             }
                         }
                     } else {
-                        var match = String(data.track).match(/^subtitles(\d+)$/);
+                        var match = String(data.track).match(/^subtitles?(\d+)$/i);
 
                         if (match) {
                             var hlsTrackId = parseInt(match[1], 10);

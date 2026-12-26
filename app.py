@@ -383,6 +383,189 @@ def extract_series_mv_data(html):
 
     return data
 
+
+class SeriesPageParser(HTMLParser):
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img",
+        "input", "link", "meta", "param", "source", "track", "wbr"
+    }
+
+    def __init__(self):
+        HTMLParser.__init__(self, convert_charrefs=True)
+        self.stack = []
+        self.item_depth = None
+        self.current = None
+        self.capture = None
+        self.capture_tag = None
+        self.capture_parts = []
+        self.items = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        classes = (attributes.get("class") or "").split()
+        parent_classes = []
+
+        for _, parent_class_list in self.stack:
+            parent_classes.extend(parent_class_list)
+
+        if (
+            tag == "div" and
+            "item_row_series" in classes and
+            "parent_item" in classes and
+            self.current is None
+        ):
+            self.item_depth = len(self.stack)
+            self.current = {
+                "season_key": None,
+                "label": "",
+                "quality": "",
+                "episode_count": 0,
+                "items": []
+            }
+
+        if self.current is not None:
+            if tag == "h3" and "title_row" in parent_classes:
+                self.capture = "season"
+                self.capture_tag = tag
+                self.capture_parts = []
+
+            elif tag == "h3" and "head_left_side" in parent_classes:
+                self.capture = "quality"
+                self.capture_tag = tag
+                self.capture_parts = []
+
+            elif tag == "b" and "title_row" in parent_classes:
+                self.capture = "count"
+                self.capture_tag = tag
+                self.capture_parts = []
+
+            elif tag == "a" and "partlink" in classes:
+                href = attributes.get("href") or ""
+                title = attributes.get("title") or ""
+
+                if href:
+                    episode_match = re.search(
+                        r"(?:قسمت|episode)\s*(\d+)",
+                        title,
+                        re.IGNORECASE
+                    )
+
+                    episode_number = (
+                        int(episode_match.group(1))
+                        if episode_match else len(self.current["items"]) + 1
+                    )
+
+                    self.current["items"].append({
+                        "title": f"قسمت {episode_number}",
+                        "download_url": href,
+                        "playable": False,
+                        "sources": [],
+                        "captions": []
+                    })
+
+        if tag not in self.VOID_TAGS:
+            self.stack.append((tag, classes))
+
+    def handle_data(self, data):
+        if self.capture:
+            self.capture_parts.append(data)
+
+    def handle_endtag(self, tag):
+        if self.capture and tag == self.capture_tag:
+            value = " ".join(" ".join(self.capture_parts).split())
+
+            if self.capture == "season":
+                match = re.search(r"(\d+)", value)
+                if match:
+                    self.current["season_key"] = int(match.group(1))
+                self.current["label"] = value
+
+            elif self.capture == "quality":
+                self.current["quality"] = value
+
+            elif self.capture == "count":
+                match = re.search(r"(\d+)", value)
+                if match:
+                    self.current["episode_count"] = int(match.group(1))
+
+            self.capture = None
+            self.capture_tag = None
+            self.capture_parts = []
+
+        if not self.stack:
+            return
+
+        current_tag, current_classes = self.stack[-1]
+
+        if (
+            self.current is not None and
+            len(self.stack) == self.item_depth + 1 and
+            tag == current_tag and
+            "item_row_series" in current_classes
+        ):
+            season = self.current
+
+            if season["season_key"] is not None and season["quality"]:
+                season["items"].sort(
+                    key=lambda episode: int(
+                        re.search(r"\d+", episode["title"]).group(0)
+                    )
+                )
+
+                season["items"] = season["items"][:(
+                    season["episode_count"] or len(season["items"])
+                )]
+
+                self.items.append(season)
+
+            self.current = None
+            self.item_depth = None
+            self.capture = None
+            self.capture_tag = None
+            self.capture_parts = []
+
+        self.stack.pop()
+
+
+def fetch_series_page_data(item, post_id):
+    if not item.get("logged_in"):
+        raise PermissionError("User is not logged in")
+
+    response = item["http"].get(
+        BASE_URL + "/",
+        params={"p": post_id},
+        headers={
+            "Referer": BASE_URL + "/",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+        },
+        timeout=35
+    )
+
+    response.raise_for_status()
+
+    final_url = response.url.lower()
+
+    if "account/login" in final_url or "wp-login.php" in final_url:
+        item["logged_in"] = False
+        raise PermissionError("Login session expired")
+
+    parser = SeriesPageParser()
+    parser.feed(response.text)
+    parser.close()
+
+    if not parser.items:
+        raise ValueError("No series seasons found in page HTML")
+
+    for season in parser.items:
+        for episode in season["items"]:
+            episode["download_url"] = urljoin(
+                response.url,
+                episode["download_url"]
+            )
+
+    return parser.items
+
+
 class MovieQualityParser(HTMLParser):
     VOID_TAGS = {
         "area", "base", "br", "col", "embed", "hr", "img",
@@ -931,6 +1114,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError, OSError) as exc:
             print("[IMAGE CLIENT DISCONNECTED]", repr(exc))
 
+    
     def series_data(self, query):
         session_id = self.headers.get("X-Session-ID", "")
         item = get_session(session_id)
@@ -951,24 +1135,27 @@ class Handler(BaseHTTPRequestHandler):
 
         try:
             post_id = int(query.get("post_id", ["0"])[0])
-            season_id = int(query.get("season_id", ["2"])[0])
 
-            if post_id <= 0 or season_id <= 0:
-                raise ValueError("Invalid post_id or season_id")
+            if post_id <= 0:
+                raise ValueError("Invalid post_id")
 
-            data = fetch_series_mv_data(
-                item,
-                post_id,
-                season_id=season_id,
-                part_id=0
-            )
+            seasons = fetch_series_page_data(item, post_id)
 
             json_response(self, 200, {
                 "success": True,
-                "postId": data.get("postId", post_id),
-                "defaultSeason": data.get("defaultSeason", 0),
-                "defaultEpisode": data.get("defaultEpisode", 0),
-                "seasons": data.get("seasons", [])
+                "postId": post_id,
+                "defaultSeason": seasons[0]["season_key"],
+                "defaultEpisode": 1,
+                "seasons": [
+                    {
+                        "season_key": season["season_key"],
+                        "label": season["label"],
+                        "quality": season["quality"],
+                        "episode_count": season["episode_count"],
+                        "items": season["items"]
+                    }
+                    for season in seasons
+                ]
             })
 
         except PermissionError as exc:
@@ -978,7 +1165,7 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         except Exception as exc:
-            print("[SERIES ERROR]", repr(exc))
+            print("[SERIES PAGE ERROR]", repr(exc))
 
             json_response(self, 502, {
                 "success": False,
