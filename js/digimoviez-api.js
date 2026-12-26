@@ -213,7 +213,7 @@
 
             xhr.open("GET", url, true);
             xhr.withCredentials = true;
-            xhr.timeout = 3000;
+            xhr.timeout = 7000;
 
             xhr.setRequestHeader("X-Session-ID", sessionId);
             xhr.setRequestHeader("Accept", "application/json");
